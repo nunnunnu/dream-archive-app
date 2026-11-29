@@ -322,7 +322,7 @@ type SubmissionLike = { id: string; url: string; note?: string; status?: string;
 const submissionRow = (x: SubmissionLike) => ({ id: x.id, url: x.url, note: x.note ?? null, status: x.status ?? null, added_at: x.addedAt ?? null, data: pgClean(x) });
 const usageRow = (bucket: string, u: { costUsd: number; calls: number }) => ({ bucket, cost_usd: u.costUsd, calls: u.calls });
 /** 제보 ↔ reports 테이블 행: 알려진 값은 열로, 일정 당시 모습은 스냅샷, 나머지 제안 값은 proposed_changes */
-interface ReportRow { id: string; type: string; event_id: string | null; event_snapshot: Record<string, unknown> | null; title: string | null; source_url: string | null; proposed_changes: Record<string, unknown> | null; message: string | null; status: string; review_reason: string | null; created_at: string; reviewed_at: string | null }
+interface ReportRow { ip_hash?: string | null; id: string; type: string; event_id: string | null; event_snapshot: Record<string, unknown> | null; title: string | null; source_url: string | null; proposed_changes: Record<string, unknown> | null; message: string | null; status: string; review_reason: string | null; created_at: string; reviewed_at: string | null }
 function reportToRow(r: Record<string, unknown>): Record<string, unknown> {
   const { id, type, url, message, eventId, eventTitle, status, createdAt, reviewedAt, reviewReason, ...rest } = r as Record<string, unknown> & { id: string };
   return {
@@ -334,6 +334,8 @@ function reportToRow(r: Record<string, unknown>): Record<string, unknown> {
 }
 function reportFromRow(r: ReportRow): Record<string, unknown> {
   return {
+    // via: 예전 제보는 저장된 값이 없다 → 양식 제보만 IP 해시가 남으니 그걸로 (KV 시절 옛 양식 제보 몇 건은 bulk 로 잡힐 수 있음)
+    via: r.ip_hash ? 'form' : 'bulk',
     ...(r.proposed_changes ?? {}), id: r.id, type: r.type, url: r.source_url ?? '', message: r.message ?? '', eventId: r.event_id ?? undefined, eventTitle: r.title ?? undefined,
     status: r.status, createdAt: r.created_at, ...(r.reviewed_at ? { reviewedAt: r.reviewed_at } : {}), ...(r.review_reason ? { reviewReason: r.review_reason } : {}),
   };

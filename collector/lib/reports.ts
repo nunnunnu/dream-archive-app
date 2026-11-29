@@ -15,6 +15,8 @@ export interface Report {
   id: string;
   /** news: 소식 제보 (일정이 아닌 소식도. reportNews.ts가 판정해 소식 탭에) */
   type: 'add' | 'delete' | 'fix' | 'news';
+  /** 들어온 길: bulk = 토큰 자동 제보(Grok 등), form = 사이트 양식(팬) */
+  via?: 'bulk' | 'form';
   title?: string;
   url: string;
   message: string;

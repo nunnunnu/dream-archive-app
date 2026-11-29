@@ -171,8 +171,8 @@ export function reportedFeed(reports: Record<string, Report>): FeedItem[] {
       const topic = topicOf(r.title ?? '');
       return {
         type: 'sns' as const, title: r.title || r.message.slice(0, 80), url: r.url,
-        publishedAt: r.date ? `${r.date}T03:00:00.000Z` : r.createdAt, publisher: `팬 제보 · ${host}`, members: r.members,
-        reported: true, ...(topic ? { topic } : {}),
+        publishedAt: r.date ? `${r.date}T03:00:00.000Z` : r.createdAt, publisher: `${r.via === 'form' ? '팬 제보' : 'AI 제보'} · ${host}`, members: r.members,
+        reported: true, ...(r.via === 'form' ? {} : { ai: true as const }), ...(topic ? { topic } : {}),
         ...(r.series && SERIES_HINT_KINDS.includes(r.series.kind) && r.series.name ? { series: { kind: r.series.kind, name: r.series.name.trim() } } : {}),
       };
     });

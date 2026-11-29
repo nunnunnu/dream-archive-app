@@ -24,15 +24,15 @@ const clean = (t: string) => t.replace(/#\S+/g, '').replace(GROUP_RE, '').replac
 const who = (ms: string[]) => (!ms.length || (site.members.length > 0 && site.members.every((m) => ms.includes(m.name))) ? '단체' : ms.join('·'));
 
 // ── 회차형 ──
-type Kind = 'video' | 'shorts' | 'x' | 'post';
-const KIND_LABEL: Record<Kind, string> = { video: '영상', shorts: '쇼츠', x: 'X', post: '게시물' };
+type Kind = 'video' | 'shorts' | 'x' | 'ig' | 'post';
+const KIND_LABEL: Record<Kind, string> = { video: '영상', shorts: '쇼츠', x: 'X', ig: '인스타그램', post: '게시물' };
 const SITE_NAMES: [RegExp, string][] = [[/instagram\.com/, '인스타그램'], [/(^|\.)(x|twitter)\.com/, 'X'], [/weverse\.io/, '위버스'], [/weibo\.com/, '웨이보'], [/tiktok\.com/, '틱톡'], [/youtu/, '유튜브'], [/bilibili\.com/, '빌리빌리'], [/naver\.com/, '네이버']];
 const siteOf = (url?: string) => {
   if (!url) return '';
   try { const host = new URL(url).hostname.replace(/^(www|m)\./, ''); return SITE_NAMES.find(([re]) => re.test(host))?.[1] ?? host; } catch { return ''; }
 };
 const ytId = (url?: string) => url?.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)?.[1];
-const kindOf = (url?: string): Kind => (!url ? 'post' : /youtube\.com\/shorts\//.test(url) ? 'shorts' : ytId(url) ? 'video' : /(^|\/\/|\.)(x|twitter)\.com\//.test(url) ? 'x' : 'post');
+const kindOf = (url?: string): Kind => (!url ? 'post' : /youtube\.com\/shorts\//.test(url) ? 'shorts' : ytId(url) ? 'video' : /(^|\/\/|\.)(x|twitter)\.com\//.test(url) ? 'x' : /instagram\.com\/(p|reel|tv)\//.test(url) ? 'ig' : 'post');
 const epOf = (t: string) => Number(t.match(/EP\.?\s*(\d{1,4})/i)?.[1] ?? t.match(/(\d{1,4})\s*회/)?.[1] ?? NaN);
 // 줄 제목: 회차 설명(step). "재민 출연"처럼 밋밋하면 원래 제목에서 시리즈 이름을 뗀 나머지가 한글 설명일 때만 그걸로 (아니면 step 그대로)
 const nameRe = new RegExp(sr.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
@@ -62,7 +62,7 @@ const groups = [...groupMap.entries()].map(([key, list]) => {
   return { key, list, latest: list[0].date, title: key.startsWith('ep:') ? `EP.${key.slice(3)} ${ymd(first.date)}` : ymd(first.date).slice(0, 7), members };
 }).sort((a, b) => b.latest.localeCompare(a.latest));
 const kindCount = (k: Kind) => items.filter((x) => x.kind === k).length;
-const kinds = (['video', 'shorts', 'x', 'post'] as Kind[]).filter((k) => kindCount(k) > 0);
+const kinds = (['video', 'shorts', 'x', 'ig', 'post'] as Kind[]).filter((k) => kindCount(k) > 0);
 const isEpisodes = items.length > 0 && sr.seasons.length === 0;
 const pvData = (x: Item) => ({ 'data-pv': '', 'data-kind': x.kind, 'data-yt': x.yt ?? '', 'data-url': x.url ?? '', 'data-title': x.label, 'data-meta': `${ymd(x.date)}${x.time ? ` ${x.time}` : ''} · ${who(x.members)}`, 'data-site': x.site, 'data-thumb': x.thumb ?? '' });
 

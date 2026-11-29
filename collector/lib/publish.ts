@@ -35,6 +35,8 @@ export interface FeedItem {
   articles?: { title: string; url: string; publisher: string; publishedAt: string }[];
   /** 팬이 제보한 소식 (사이트 소식 제보, AI 판정 통과) */
   reported?: boolean;
+  /** 토큰으로 들어온 자동 제보(Grok 등). 소식에 "AI 제보"로 */
+  ai?: true;
   /** 다른 가수가 주인공일 수 있는 기사 (제목 첫 주어에 그룹·멤버 이름이 없음): 사진을 쓰지 않고 사진 칸에서 뺀다 */
   shared?: boolean;
   /** 영상 길이(초)·라이브 여부 */

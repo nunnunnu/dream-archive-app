@@ -90,7 +90,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (typeof report === 'string') { results.push({ ok: false, error: report }); continue; }
     const id = newId() + (bulk ? i.toString(36) : '');
     // 같은 묶음 안에서도 순서가 지켜지도록 1ms씩 늦춘다
-    rows.push({ id, ...report, status: 'pending', createdAt: new Date(now + i).toISOString() });
+    // via: 'bulk' = 토큰으로 들어온 자동 제보(Grok 등, 소식에 "AI 제보"로), 'form' = 사이트 양식(팬 제보)
+    rows.push({ id, ...report, via: bulk ? 'bulk' : 'form', status: 'pending', createdAt: new Date(now + i).toISOString() });
     results.push({ ok: true, id });
   }
   if (!bulk && !rows.length) return json(results[0], 400);

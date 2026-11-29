@@ -202,3 +202,7 @@ html.pv-lock { overflow: hidden; }
 .vgrid:not(.vertical) + .vgrid.vertical { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .vcard .thumb .ki-shorts { position: absolute; left: 7px; top: 7px; color: #fff; background: rgba(0, 0, 0, 0.35); border-color: var(--accent); }
 .rkind:empty, .rkind .ki-x:only-child { margin: 0; }
+
+.ki-ig { border: 1.5px solid currentColor; border-radius: 4px; width: 12px; height: 12px; }
+.ki-ig::after { content: ''; position: absolute; left: 2.5px; top: 2.5px; width: 4px; height: 4px; border: 1.5px solid currentColor; border-radius: 50%; }
+.pv-ig .instagram-media { margin: 0 auto !important; min-width: 0 !important; width: 100% !important; }

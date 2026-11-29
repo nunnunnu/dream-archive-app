@@ -13,7 +13,7 @@ import '../../styles/series.css';
 type Topic = '공항' | '광고' | '브랜드·화보' | '차트';
 interface FeedItem {
   type: 'weverse-notice' | 'news' | 'youtube' | 'sns'; reported?: boolean; title: string; url: string; publishedAt: string; publisher?: string;
-  members: string[]; topic?: Topic; image?: string; duration?: number; live?: boolean;
+  members: string[]; topic?: Topic; image?: string; duration?: number; live?: boolean; ai?: boolean;
 }
 const { items } = await loadPublic<{ items: FeedItem[] }>(Astro.locals, 'feed.json', { items: [] });
 const now = Date.now();
@@ -33,11 +33,12 @@ const clean = (t: string) => t.replace(/\s+-\s+[^-]{1,24}$/, '').replace(/\s+#\S
 const ytId = (url: string) => url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)?.[1];
 
 // 종류: 주제가 있으면 주제(화보·광고·공항·차트), 없으면 영상·공지·제보·SNS
-const KIND_OF = (i: FeedItem) => (i.topic === '브랜드·화보' ? '화보' : i.topic ? i.topic : i.type === 'youtube' ? '영상' : i.type === 'weverse-notice' ? '공지' : i.reported ? '제보' : 'SNS');
-const KINDS = ['제보', 'SNS', '영상', '공지', '차트', '화보', '광고', '공항'];
+// 제보: Grok 등 자동 제보는 "AI 제보", 사이트 양식은 "제보"(팬)
+const KIND_OF = (i: FeedItem) => (i.topic === '브랜드·화보' ? '화보' : i.topic ? i.topic : i.type === 'youtube' ? '영상' : i.type === 'weverse-notice' ? '공지' : i.reported ? (i.ai ? 'AI 제보' : '제보') : 'SNS');
+const KINDS = ['AI 제보', '제보', 'SNS', '영상', '공지', '차트', '화보', '광고', '공항'];
 const kindCount = (k: string) => all.filter((i) => KIND_OF(i) === k).length;
 const kindsShown = KINDS.filter((k) => kindCount(k) > 0);
-const BADGE: Record<string, string> = { 제보: 'report', SNS: 'sns', 영상: 'video', 공지: 'notice', 차트: 'chart', 화보: 'photo', 광고: 'ad', 공항: 'airport' };
+const BADGE: Record<string, string> = { 'AI 제보': 'ai', 제보: 'report', SNS: 'sns', 영상: 'video', 공지: 'notice', 차트: 'chart', 화보: 'photo', 광고: 'ad', 공항: 'airport' };
 
 // 출처: 아이콘 종류와 이름 ("제보 · X", "NCT DREAM", "위버스 공지")
 const SITES: [RegExp, string, string][] = [[/(^|\.)(x|twitter)\.com$/, 'X', 'x'], [/instagram\.com$/, 'Instagram', 'ig'], [/(youtube\.com|youtu\.be)$/, 'YouTube', 'yt'], [/weibo\.(com|cn)$/, 'Weibo', 'wb'], [/weverse\.io$/, '위버스', 'wv'], [/(douyin|tiktok)\.com$/, 'TikTok', 'tt']];
@@ -47,8 +48,8 @@ const srcOf = (i: FeedItem) => {
   const site = SITES.find(([re]) => re.test(host));
   const icon = i.type === 'weverse-notice' ? 'wv' : site?.[2] ?? 'etc';
   const letter = (site?.[1] ?? host).slice(0, 1).toUpperCase();
-  const name = i.type === 'weverse-notice' ? '위버스 공지' : i.reported ? `제보 · ${site?.[1] ?? host}` : (i.publisher ?? site?.[1] ?? host);
-  return { icon, letter, name };
+  const name = i.type === 'weverse-notice' ? '위버스 공지' : i.reported ? `${i.ai ? 'AI 제보' : '제보'} · ${site?.[1] ?? host}` : (i.publisher ?? site?.[1] ?? host);
+  return { icon, letter, name, site: site?.[1] ?? host };
 };
 const memberOrder = ['런쥔', '제노', '해찬', '재민', '천러', '지성'];
 const members = memberOrder.filter((m) => all.some((i) => i.members.includes(m)));
@@ -72,7 +73,7 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
       <div class="nf-side">
         <dl class="nf-stats">
           <div><dt>{kindCount('영상')}</dt><dd>영상</dd></div>
-          <div><dt>{kindCount('SNS') + kindCount('제보')}</dt><dd>SNS·제보</dd></div>
+          <div><dt>{kindCount('SNS') + kindCount('제보') + kindCount('AI 제보')}</dt><dd>SNS·제보</dd></div>
           <div><dt>{kindCount('공지')}</dt><dd>공지</dd></div>
           <div><dt>{kindCount('화보') + kindCount('광고')}</dt><dd>화보·광고</dd></div>
         </dl>
@@ -136,11 +137,17 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
                             <span class="nf-text">{meta}<span class="nf-title">{clean(i.title)}</span>{!isGroup(i.members) && chips}</span>
                           </button>
                         )
-                        : (
-                          <a class="nf-row" href={i.url} target="_blank" rel="noopener">
-                            <span class="nf-text">{meta}<span class="nf-title">{clean(i.title)}</span>{chips}</span>
-                          </a>
-                        )}
+                        : s.icon === 'x' || s.icon === 'ig'
+                          ? (
+                            <button type="button" class="nf-row" data-pv data-kind={s.icon} data-url={i.url} data-title={clean(i.title)} data-meta={`${s.name} · ${kst(i.publishedAt).slice(0, 10).replace(/-/g, '.')}${noTime(i) ? '' : ` ${hm(i.publishedAt)}`}`} data-site={s.site}>
+                              <span class="nf-text">{meta}<span class="nf-title">{clean(i.title)}</span>{chips}</span>
+                            </button>
+                          )
+                          : (
+                            <a class="nf-row" href={i.url} target="_blank" rel="noopener">
+                              <span class="nf-text">{meta}<span class="nf-title">{clean(i.title)}</span>{chips}</span>
+                            </a>
+                          )}
                     </li>
                   );
                 })}
@@ -289,7 +296,7 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
 
   .badge { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: var(--line-soft); flex: none; }
   .b-photo { background: var(--accent); color: var(--accent-ink); } .b-ad { background: #fff1c2; color: #7a5600; } .b-airport { background: #ffe2d6; color: #a1401c; }
-  .b-video { background: var(--dark); color: #fff; } .b-notice { background: #d7f5ea; color: #0d6b4c; } .b-report, .b-sns { background: #e2e8ff; color: #2b4ac8; } .b-chart { background: #ececec; } .b-live { background: #e0245e; color: #fff; }
+  .b-video { background: var(--dark); color: #fff; } .b-notice { background: #d7f5ea; color: #0d6b4c; } .b-report, .b-sns { background: #e2e8ff; color: #2b4ac8; } .b-ai { background: #efe6ff; color: #6a3fc8; } .b-chart { background: #ececec; } .b-live { background: #e0245e; color: #fff; }
   .mrow { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
   .mchip { position: relative; padding: 1px 8px 1px 17px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; background: var(--card); }
   .mchip::before { content: ''; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px; border-radius: 50%; transform: translateY(-50%); background: var(--mc); }

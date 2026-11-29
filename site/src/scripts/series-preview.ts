@@ -6,12 +6,25 @@
  * 종류 칩(회차형), 연도·멤버 칩(모아보기형) 거르기도 여기서.
  * data-pv-start="none"(소식): 처음엔 패널을 비워 두고, 고르면 root 에 pv-open 을 붙여 열고, 닫으면 다시 닫는다.
  */
-type Win = Window & { twttr?: { widgets?: { load: (el?: Element) => Promise<unknown> } } };
+type Win = Window & { twttr?: { widgets?: { load: (el?: Element) => Promise<unknown> } }; instgrm?: { Embeds: { process: () => void } } };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const narrow = () => window.matchMedia('(max-width: 900px)').matches;
 const LABEL: Record<string, string> = { shorts: '쇼츠', video: '영상', x: '게시물' }; // X 는 아이콘(𝕏)이 앞에 붙는다
 
+let igLoading: Promise<void> | null = null;
+function loadIg(): Promise<void> {
+  if ((window as Win).instgrm) return Promise.resolve();
+  igLoading ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://www.instagram.com/embed.js';
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { igLoading = null; reject(new Error('인스타그램 임베드를 불러오지 못했어요')); };
+    document.head.appendChild(s);
+  });
+  return igLoading;
+}
 let xLoading: Promise<void> | null = null;
 function loadX(): Promise<void> {
   if ((window as Win).twttr?.widgets) return Promise.resolve();
@@ -63,13 +76,14 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
     const { kind = 'video', yt = '', url = '', title = '', meta = '', site = '', thumb = '' } = el.dataset;
     const list = visible();
     const i = list.indexOf(el);
-    const label = LABEL[kind] ?? site ?? '게시물';
-    const outLabel = yt ? '유튜브에서 보기' : kind === 'x' ? 'X에서 보기' : `${site || '원문'}에서 보기`;
+    const label = LABEL[kind] ?? (kind === 'ig' ? '게시물' : site || '게시물');
+    const outLabel = yt ? '유튜브에서 보기' : kind === 'x' ? 'X에서 보기' : kind === 'ig' ? '인스타그램에서 보기' : `${site || '원문'}에서 보기`;
     let media = '';
     if (yt) media = `<button type="button" class="pv-media ${kind === 'shorts' ? 'tall' : 'wide'}" data-play><img src="${esc(thumb || `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`)}" alt="" /><span class="pv-play"><span aria-hidden="true">▶</span><em>${kind === 'shorts' ? '쇼츠 미리보기' : '미리보기'}</em></span></button>`;
     else if (kind === 'x') media = auto
       ? `<div class="pv-x"><blockquote class="twitter-tweet" data-dnt="true" data-conversation="none" data-lang="ko"><a href="${esc(url)}"></a></blockquote><p class="pv-wait">X 게시물을 불러오는 중이에요</p></div>`
       : `<div class="pv-x"><button type="button" class="pv-loadx" data-loadx>X 게시물 보기</button></div>`;
+    else if (kind === 'ig') media = `<div class="pv-x pv-ig"><blockquote class="instagram-media" data-instgrm-permalink="${esc(url.split('?')[0])}" data-instgrm-version="14"><a href="${esc(url)}"></a></blockquote><p class="pv-wait">인스타그램 게시물을 불러오는 중이에요</p></div>`;
     panel.innerHTML = `
       <div class="pv-top"><p class="pv-label"><i class="ki ki-${esc(kind)}" aria-hidden="true"></i>${esc(label)}</p>${isOverlay() || startNone ? '<button type="button" class="pv-close" data-close>닫기</button>' : ''}</div>
       ${media}
@@ -81,6 +95,7 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
         ${url ? `<a class="pv-btn out" href="${esc(url)}" target="_blank" rel="noopener">${outLabel} ↗</a>` : ''}
       </div>`;
     if (kind === 'x' && auto) showX();
+    if (kind === 'ig') showIg();
   }
 
   function showX() {
@@ -99,6 +114,19 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
       setTimeout(() => watch(left - 1), 300);
     };
     loadX().then(() => (window as Win).twttr!.widgets!.load(box)).then(() => watch(33)).catch(fail);
+  }
+
+  function showIg() {
+    const box = panel.querySelector<HTMLElement>('.pv-ig');
+    if (!box) return;
+    const fail = () => { const w = box.querySelector('.pv-wait'); if (w) w.textContent = '인스타그램 게시물을 불러오지 못했어요. 아래 인스타그램에서 보기를 눌러 주세요.'; };
+    const watch = (left: number) => {
+      if (!box.isConnected) return;
+      if (box.querySelector('iframe')) { box.querySelector('.pv-wait')?.remove(); return; }
+      if (left <= 0) { fail(); return; }
+      setTimeout(() => watch(left - 1), 300);
+    };
+    loadIg().then(() => { (window as Win).instgrm!.Embeds.process(); watch(33); }).catch(fail);
   }
 
   function select(el: HTMLElement) {
