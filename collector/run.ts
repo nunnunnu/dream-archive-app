@@ -20,6 +20,7 @@
  *       npm run collect -- --backfill                              (위버스 공지 과거 자료 채우기)
  *       npm run collect -- --publish-only                          (수집·AI 없이 합치기·내보내기만)
  */
+import { addTrackMvs, attachTracklists } from './lib/tracklist.ts';
 import { assignStories } from './lib/stories.ts';
 import { leadsWithGroup } from './lib/publish.ts';
 import { stripBroadcaster } from './lib/broadcasters.ts';
@@ -203,10 +204,14 @@ async function consolidateAndPublish(): Promise<{ events: PublicEvent[]; pending
   await repo.publish('discography.json', { releases });
   const keptIds = await stabilizeEraIds(repo, acts);
   if (keptIds) console.log(`활동 주소 유지 ${keptIds}개`);
-  const eras = buildEraPages(events, allVideos, acts, today, allArticles, goneIds)
+  const builtEras = buildEraPages(events, allVideos, acts, today, allArticles, goneIds)
     .map((era) => applyEraPage(era, edits)).filter((era): era is NonNullable<typeof era> => Boolean(era));
+  // 앨범 트랙리스트 (iTunes, 한 번 찾으면 저장)
+  const tl = await attachTracklists(repo, builtEras, now).catch((e) => { console.warn(`트랙리스트 실패: ${(e as Error).message}`); return { eras: builtEras, fetched: 0, found: 0 }; });
+  if (tl.fetched) console.log(`트랙리스트 새로 ${tl.fetched}개 (전체 ${tl.found}개)`);
+  const eras = addTrackMvs(tl.eras, releases);
   for (const era of eras) await repo.publish(`eras/${era.id}.json`, era);
-  await repo.publish('eras.json', { eras: eras.map(({ official, stages, fancams, related, own, shorts, outside, timeline, schedule, ownGroups, news, guide, ...rest }) => ({ ...rest, guideCount: guide?.length ?? 0 })) });
+  await repo.publish('eras.json', { eras: eras.map(({ official, stages, fancams, related, own, shorts, outside, timeline, schedule, ownGroups, news, guide, tracklist, ...rest }) => ({ ...rest, guideCount: guide?.length ?? 0 })) });
   // 시리즈: 자체 콘텐츠 시리즈 · 종류별 모아보기 · 고정 출연 · 반복 활동
   const series = [
     ...buildSeries((await loadRecentVideos(now, 130)).filter(publishableVideo), events, acts, eras, feed, hiddenNews, goneIds)

@@ -43,13 +43,26 @@ const short = (t: string) =>
     .replace(GROUP_RE, '').replace(/\s{2,}/g, ' ').replace(/^[\s|·-]+|[\s|·-]+$/g, '').trim() || t;
 // 응원법 게임: 공개 채보 중 이 활동의 타이틀곡·활동 이름·키워드와 제목이 같은 곡
 const eraNames = new Set([era.titleSong, era.title, ...era.keys].filter((x): x is string => Boolean(x)).map(sq));
-const fanchants = (await readIndex(kvStore(Astro.locals.runtime?.env)).catch(() => [])).filter((f) => f.verified && eraNames.has(sq(f.title)));
+const allFanchants = (await readIndex(kvStore(Astro.locals.runtime?.env)).catch(() => [])).filter((f) => f.verified);
+const fanchants = allFanchants.filter((f) => eraNames.has(sq(f.title)));
+// 트랙리스트: 타이틀곡 표시, 트랙마다 MV(수집기가 붙임)·응원법(공개 채보)·음방(이 활동 음방 영상 제목에 곡 이름) 바로가기
+const tracklist = era.tracklist;
+const trackKey = (t: string) => sq(t.replace(/\s*[(\[][^)\]]*[)\]]\s*$/, ''));
+const titleKeys = new Set((era.titleSong ?? '').split(/\s*[,&/]\s*/).filter(Boolean).flatMap((t) => [sq(t), trackKey(t)]));
+const stageTitles = era.stages.flatMap((p) => p.videos.map((v) => sq(v.title)));
+const tracks = (tracklist?.tracks ?? []).map((t) => {
+  const k = trackKey(t.title);
+  return { ...t, isTitle: titleKeys.has(k) || titleKeys.has(sq(t.title)), chart: allFanchants.find((f) => trackKey(f.title) === k), stage: k.length >= 3 && stageTitles.some((v) => v.includes(k)) };
+});
+const discs = new Set(tracks.map((t) => t.disc)).size;
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
 ---
 <Base title={era.title} current="archive">
   <nav class="crumbs wrap" aria-label="경로">
     <a href="/archive/">아카이브</a><span>/</span><span>{era.from.slice(0, 4)}</span><span>/</span><b>{era.title}</b>
     <div class="jump">
-      <a href="#timeline">타임라인</a><a href="#schedule">일정</a>{era.official.length > 0 && <a href="#official">공식 영상</a>}{showStages && <a href="#stages">음방 무대</a>}{relatedBy.length > 0 && <a href="#related">관련 영상</a>}{era.own.length > 0 && <a href="#own">{ownTitle}</a>}{(era.shorts ?? []).length > 0 && <a href="#shorts">쇼츠</a>}{era.outside.length > 0 && <a href="#outside">외부 콘텐츠</a>}{fanchants.length > 0 && <a href="#fanchant">응원법</a>}
+      {tracks.length > 0 && <a href="#tracklist">트랙리스트</a>}<a href="#timeline">타임라인</a><a href="#schedule">일정</a>{era.official.length > 0 && <a href="#official">공식 영상</a>}{showStages && <a href="#stages">음방 무대</a>}{relatedBy.length > 0 && <a href="#related">관련 영상</a>}{era.own.length > 0 && <a href="#own">{ownTitle}</a>}{(era.shorts ?? []).length > 0 && <a href="#shorts">쇼츠</a>}{era.outside.length > 0 && <a href="#outside">외부 콘텐츠</a>}{fanchants.length > 0 && <a href="#fanchant">응원법</a>}
     </div>
   </nav>
   {(era.guide ?? []).length > 0 && <nav class="era-tabs wrap" aria-label="활동 보기">
@@ -92,6 +105,29 @@ const fanchants = (await readIndex(kvStore(Astro.locals.runtime?.env)).catch(() 
       </div>
     </div>
   </section>
+
+  {tracks.length > 0 && <section class="light" id="tracklist">
+    <div class="wrap">
+      <p class="eyebrow">TRACKLIST</p>
+      <div class="section-head"><h2>트랙리스트</h2><span class="note">{tracks.length}곡{totalSec > 0 ? ` · ${mmss(totalSec)}` : ''}</span></div>
+      <ol class="tracks">
+        {tracks.map((t) => (
+          <li class={t.isTitle ? 'is-title' : ''}>
+            <span class="tr-no">{discs > 1 ? `${t.disc}-${t.no}` : t.no}</span>
+            <span class="tr-name">
+              <b>{t.title}</b>
+              {t.isTitle && <span class="tr-chip title">타이틀</span>}
+              {t.mv && <a class="tr-chip" href={`https://www.youtube.com/watch?v=${t.mv}`} target="_blank" rel="noopener">MV</a>}
+              {t.chart && <a class="tr-chip dark" href={`/game/play?song=${t.chart.songId}&mode=step1`}>응원법</a>}
+              {t.stage && <a class="tr-chip" href="#stages">음방</a>}
+            </span>
+            <span class="tr-time">{t.sec > 0 ? mmss(t.sec) : ''}</span>
+          </li>
+        ))}
+      </ol>
+      <p class="tr-note">공식 뮤비·응원법·음방이 있는 트랙만 링크가 보여요. 곡 정보 출처 <a href={tracklist!.url || undefined} target="_blank" rel="noopener">Apple Music</a></p>
+    </div>
+  </section>}
 
   <section class="light" id="timeline">
     <div class="wrap">

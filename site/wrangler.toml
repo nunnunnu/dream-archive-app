@@ -28,3 +28,5 @@ ACCESS_TEAM_DOMAIN = "dream-archive-pages.cloudflareaccess.com"
 ACCESS_AUD = "eccb09dc2320cf535142cb75bb53d7d1f05a2c6f90e212fbfc0be1e32e8a2a04"
 # 어드민을 여는 주소. Access가 이 주소에만 걸려 있어서 dreamlog.kro.kr/admin 은 여기로 넘긴다
 ADMIN_HOST = "dream-archive.pages.dev"
+# 사이트 잠금: "1"이면 어드민에 로그인한 브라우저만 볼 수 있다 (나머지는 "잠시 닫혀 있어요", /api/report 는 열림). 풀 때는 "0"
+SITE_LOCK = "1"

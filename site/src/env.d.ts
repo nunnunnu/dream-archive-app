@@ -37,6 +37,8 @@ interface Env {
   ACCESS_AUD?: string;
   /** 어드민을 여는 주소 (Access가 걸린 곳). 다른 주소로 온 /admin 은 여기로 넘긴다 */
   ADMIN_HOST?: string;
+  /** "1"이면 사이트 잠금 (middleware.ts) */
+  SITE_LOCK?: string;
 }
 type Runtime = import('@astrojs/cloudflare').Runtime<Env>;
 declare namespace App {
