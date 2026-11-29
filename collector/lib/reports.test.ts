@@ -83,7 +83,7 @@ test('같은 종류·같은 링크 제보는 먼저 온 것만 남기고 나중 
   assert.equal(rs.e.status, 'pending');
 });
 
-test('일정 제보는 출처가 아니라 링크 내용으로: 내용이 맞으면 승인, 일정이 없으면 닫기, 다르거나 예고·추측이면 사람 확인', async () => {
+test('일정 제보는 출처가 아니라 링크 내용으로: 내용이 맞으면 승인, 일정이 없거나 다르거나 예고·추측이면 사람 확인', async () => {
   const ev = (over: Record<string, unknown> = {}) => ({ date: '2026-12-03', time: '20:00', end_date: null, end_time: null, timezone: null, target: '아는 형님', step: '지성 출연', kind: '방송', members: ['지성'], evidence: 'x', ...over });
   const ext = (events: unknown[], url = 'https://x.com/fan/status/1') => ({ source: { type: 'submission', id: 'x', url, title: '팬: 글', publishedAt: '2026-11-29T00:00:00Z' }, events, checked: events, dropped: [] }) as unknown as ExtractionRecord;
   const byUrl: Record<string, ExtractionRecord> = {};
@@ -103,7 +103,8 @@ test('일정 제보는 출처가 아니라 링크 내용으로: 내용이 맞으
   await finalizeReports(repo, rs, now);
   assert.equal(rs.ok.status, 'approved');
   assert.match(rs.ok.reviewReason!, /링크 내용에서/);
-  assert.equal(rs.none.status, 'rejected');
+  assert.equal(rs.none.status, 'pending'); // 링크에서 못 찾으면 닫지 않고 사람 확인
+  assert.match(rs.none.reviewReason!, /찾지 못해서/);
   assert.equal(rs.diff.status, 'pending');
   assert.match(rs.diff.reviewReason!, /제보와 달라서/);
   assert.equal(rs.guess.status, 'pending');

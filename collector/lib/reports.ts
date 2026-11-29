@@ -131,8 +131,9 @@ export async function finalizeReports(repo: Repo, reports: Record<string, Report
     }
     // 출처가 아니라 링크 내용으로 판단한다: 링크 원문에 제보한 일정(날짜·시간·멤버)이 확정으로 있으면 승인
     //  (뽑은 일정은 원문 문장과 다시 대조해 원문에 없는 건 이미 버렸다. 캘린더에서는 출처 하나뿐인 일정은 여전히 '확인 대기')
+    // 링크에서 일정을 못 찾았다고 닫지 않는다: 본문을 못 읽었거나(기사 사이트·홈페이지) 지난 일을 알리는 글이어도 실제 일정일 수 있다
     if (!ext.events.length && !ext.dropped.length) {
-      Object.assign(r, { status: 'rejected', reviewedAt: now.toISOString(), reviewMode: 'auto', reviewReason: '링크에서 일정을 찾지 못했어요.' });
+      r.reviewReason = '링크에서 일정을 찾지 못해서 확인이 필요해요.';
       continue;
     }
     const found = matching(r, ext);
