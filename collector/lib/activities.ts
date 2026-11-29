@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * 활동 자동 묶기: 일정 제목 속 작품 이름으로 같은 활동의 일정을 묶는다 (설정에 활동을 적지 않아도 된다).
  *  1) 어휘 만들기: 제목의 따옴표·괄호 속 이름 ('BOTH SIDES', [DUALITY], <THE SWEET DREAM HOTEL>, [THE DREAM SHOW 4 : …] → "THE DREAM SHOW 4")
@@ -80,6 +81,30 @@ export function quotedNames(title: string): string[] {
     if (k.length < 3 || GENERIC.test(name) || EVENT_TYPE_RE.test(name) || NAMES.includes(k) || PROGRAMS_RE.test(name)) continue;
     if (NAMES.some((n) => k === n + k.replace(n, '') && /^\d+$/.test(k.replace(n, '')))) continue; // "NCT 2026" 같은 그룹명+연도
     out.push(name);
+  }
+  return out;
+}
+
+/**
+ * 같은 예능의 다른 표기를 하나로: 괄호 속 방송사·플랫폼("IDOL'S TABLE (Mnet Plus)")과 따옴표 모양(’ ')만 다르고
+ * 주인이 같고 기간이 겹치거나 30일 안에 이어지면 합친다. 이름·주소는 괄호 없는 쪽
+ */
+export function mergeVarietySpellings(acts: Activity[]): Activity[] {
+  const base = (n: string) => sq(n.normalize('NFKC').replace(/\s*[(\[（【][^)\]）】]*[)\]）】]\s*/g, ' '));
+  const out: Activity[] = [];
+  for (const a of [...acts].sort((x, y) => x.from.localeCompare(y.from))) {
+    const host = a.kind === '예능' && base(a.name).length >= 3
+      ? out.find((b) => b.kind === '예능' && b.owner.scope === a.owner.scope && b.owner.label === a.owner.label && base(b.name) === base(a.name)
+        && a.from <= new Date(Date.parse(b.to) + 30 * 864e5).toISOString().slice(0, 10) && b.from <= new Date(Date.parse(a.to) + 30 * 864e5).toISOString().slice(0, 10))
+      : undefined;
+    if (!host) { out.push(a); continue; }
+    if (sq(a.name) === base(a.name) && sq(host.name) !== base(host.name)) { host.name = a.name; host.id = a.id; }
+    host.eventIds.push(...a.eventIds.filter((id) => !host.eventIds.includes(id)));
+    host.keys.push(...a.keys.filter((k) => !host.keys.some((h) => sq(h) === sq(k))));
+    host.videoKeys.push(...a.videoKeys.filter((k) => !host.videoKeys.includes(k)));
+    host.parts.push(...a.parts);
+    if (a.from < host.from) host.from = a.from;
+    if (a.to > host.to) host.to = a.to;
   }
   return out;
 }
@@ -227,12 +252,13 @@ export function findActivities(events: PublicEvent[], extraKeys: string[], artic
     acts.push({
       parts: [],
       videoKeys,
-      id: `${dates[0].slice(0, 4)}-${sq(name).replace(/[^a-z0-9가-힣]/g, '').slice(0, 30)}`,
+      // 주소: 영문·숫자·한글만. 일본어·중국어 이름이라 남는 글자가 없으면 이름의 지문으로 (2026- 처럼 비지 않게)
+      id: `${dates[0].slice(0, 4)}-${sq(name).replace(/[^a-z0-9가-힣]/g, '').slice(0, 30) || createHash('sha1').update(sq(name)).digest('hex').slice(0, 8)}`,
       name, kind, keys: keys.map((k) => display.get(k)!), owner, from: dates[0], to: dates.at(-1)!,
       eventIds: list.map((e) => e.id),
     });
   }
-  const merged = mergeParts(acts, events).sort((a, b) => b.from.localeCompare(a.from));
+  const merged = mergeVarietySpellings(mergeParts(acts, events)).sort((a, b) => b.from.localeCompare(a.from));
   const seen = new Map<string, number>();
   for (const a of [...merged].reverse()) {
     const n = seen.get(a.id) ?? 0;

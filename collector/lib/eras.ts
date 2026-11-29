@@ -252,8 +252,10 @@ export function buildEraPages(events: PublicEvent[], videos: Video[], acts: Acti
   }
   const noTags = (t: string) => t.split(/\s+/).filter((w) => !w.startsWith('#')).join(' ');
   const pages: EraPage[] = [];
-  // 예능 출연은 활동 페이지로 만들지 않는다 (단발 출연은 컴백의 "활동 기간 중 출연", 고정 예능은 시리즈 쪽)
-  for (const act of acts.filter((a) => a.kind !== '예능')) {
+  // 예능: 일주일 넘게 이어진 고정 예능(리무진서비스·라디오 등)은 활동 페이지로도 만든다 (시리즈 고정 출연과 같이).
+  // 며칠짜리 단발 출연은 홍보 출연이라 컴백의 "활동 기간 중 출연"에만
+  const longVariety = (a: Activity) => a.kind === '예능' && Date.parse(a.to) - Date.parse(a.from) > 7 * 864e5;
+  for (const act of acts.filter((a) => a.kind !== '예능' || longVariety(a))) {
     const cfg = CONFIG.eras.find((e) => [e.title ?? '', ...e.keywords].some((k) => act.keys.some((ak) => sq(ak) === sq(k))));
     if (cfg?.start && cfg.start < act.from) act.from = cfg.start;
     if (cfg?.end && cfg.end > act.to) act.to = cfg.end;

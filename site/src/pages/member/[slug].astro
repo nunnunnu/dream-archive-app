@@ -1,4 +1,5 @@
 ---
+import { ERA_KIND_LABEL } from '../../lib/era-kinds';
 /**
  * 멤버 문서 (/member/jeno/, 그룹은 /member/nctdream/)
  *  표지 배너(사진·이름·생일) + 프로필 표 → 탭(타임라인·활동·유닛/솔로·기록·관련 문서)
@@ -27,8 +28,8 @@ const nextDay = m.birthday ? daysUntil(m.birthday) : m.debut ? daysUntil(m.debut
 const dayLabel = isGroup ? '데뷔 기념일' : '생일';
 const debutYear = m.debut?.slice(0, 4);
 const thisYear = todayKst().slice(0, 4);
-const KIND_SHORT: Record<string, string> = { 컴백: '컴백', '콘서트·투어': '투어', 팬미팅: '팬미팅', 드라마: '드라마', 시상식: '시상식', 페스티벌: '페스티벌', 팝업: '팝업', 활동: '활동', 예능: '예능' };
-const GO: Record<string, string> = { 컴백: '컴백 보기', '콘서트·투어': '투어 보기', 팬미팅: '팬미팅 보기', 드라마: '드라마 보기' };
+const KIND_SHORT = ERA_KIND_LABEL;
+const GO: Record<string, string> = { 컴백: '앨범 보기', '콘서트·투어': '콘서트 보기', 팬미팅: '팬미팅 보기', 드라마: '드라마 보기' };
 const photo = m.photo ? thumbs(m.photo.thumb) : null;
 // 유닛·솔로: 소속 그룹 + 이 멤버(들)만의 활동
 const ownActs = m.timeline.flatMap((y) => y.items).filter((it) => it.owner !== '단체');
@@ -55,7 +56,7 @@ const total = m.timeline.reduce((n, y) => n + y.items.length, 0);
     <div class="intro">
       <div class="intro-text">
         {isGroup
-          ? <p><b>{m.name}</b>는 {debutYear}년 데뷔한 그룹이에요. 그룹 활동(컴백·투어·팬미팅·예능)을 한 문서에 모았어요.</p>
+          ? <p><b>{m.name}</b>는 {debutYear}년 데뷔한 그룹이에요. 그룹 활동(앨범·콘서트·팬미팅·예능)을 한 문서에 모았어요.</p>
           : <p><b>{m.name}({m.en})</b>는 {m.groups.join(', ')}의 멤버예요.{debutYear && ` ${debutYear}년 데뷔 이후 그룹 활동과 개인 활동을 이어 왔어요.`}</p>}
         
         <nav class="mchips" aria-label="다른 문서">
@@ -115,7 +116,7 @@ const total = m.timeline.reduce((n, y) => n + y.items.length, 0);
 
     <section id="activities" class="sec">
       <div class="sec-head"><h2>활동</h2></div>
-      <p class="sec-sub">컴백·투어·팬미팅을 표지로 모았어요.</p>
+      <p class="sec-sub">앨범·콘서트·팬미팅을 표지로 모았어요.</p>
       <div class="era-row">
         {bigEras.map((e) => (
           <a class="era" href={`/archive/${e.id}/`}>

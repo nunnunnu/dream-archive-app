@@ -1,4 +1,5 @@
 ---
+import { ERA_KIND_LABEL, ERA_KIND_ORDER } from '../../lib/era-kinds';
 /**
  * 아카이브 첫 화면: 숫자 요약·검색 → 멤버 문서(그룹 + 멤버, 생일 D-day) → 연도별 활동 카드(연도·종류 거르기) → 공백기 → 시리즈 바로가기.
  * 멤버 사진은 등록 채널의 최신 직캠 썸네일 (사진을 다시 올리지 않는다).
@@ -16,8 +17,8 @@ const [{ eras }, data, { series }] = await Promise.all([
 ]);
 const yearOf = (e: EraSummary) => e.from.slice(0, 4);
 const years = [...new Set(eras.map(yearOf))].sort().reverse();
-const KIND_ORDER = ['컴백', 'NCT 단체', '콘서트·투어', '팬미팅', '드라마', '예능', '시상식', '페스티벌', '팝업', '활동'];
-const KIND_SHORT: Record<string, string> = { 컴백: '컴백', 'NCT 단체': 'NCT 단체', '콘서트·투어': '투어', 팬미팅: '팬미팅', 드라마: '드라마', 시상식: '시상식', 페스티벌: '페스티벌', 팝업: '팝업', 활동: '활동', 예능: '예능' };
+const KIND_ORDER = ERA_KIND_ORDER;
+const KIND_SHORT = ERA_KIND_LABEL;
 const kinds = KIND_ORDER.filter((k) => eras.some((e) => e.kind === k));
 const yearSummary = (y: string) => {
   const list = eras.filter((e) => yearOf(e) === y);
@@ -35,9 +36,9 @@ const ymLabel = (ym: string) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}�
       <div>
         <p class="eyebrow">ARCHIVE</p>
         <h1>아카이브</h1>
-        <p class="lead">멤버 문서부터 컴백·투어·공백기까지 NCT DREAM의 활동을 한곳에서 봐요.</p>
+        <p class="lead">멤버 문서부터 앨범·콘서트·공백기까지 NCT DREAM의 활동을 한곳에서 봐요.</p>
         <form class="arc-search" role="search" onsubmit="return false">
-          <input type="search" id="arc-q" placeholder="멤버, 앨범, 투어, 예능 검색" aria-label="아카이브 검색" autocomplete="off" />
+          <input type="search" id="arc-q" placeholder="멤버, 앨범, 콘서트, 예능 검색" aria-label="아카이브 검색" autocomplete="off" />
           <button type="button" id="arc-go">검색</button>
         </form>
         <p class="quick">바로가기 {quick.map((q) => <button type="button" class="chip" data-q={q}>{q}</button>)}</p>
@@ -45,8 +46,8 @@ const ymLabel = (ym: string) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}�
       <dl class="arc-stats">
         <div><dt>{data.stats.events.toLocaleString()}</dt><dd>기록된 일정</dd></div>
         <div><dt>{data.stats.news.toLocaleString()}</dt><dd>소식</dd></div>
-        <div><dt>{data.stats.comebacks}</dt><dd>컴백</dd></div>
-        <div><dt>{data.stats.tours}</dt><dd>투어</dd></div>
+        <div><dt>{data.stats.comebacks}</dt><dd>앨범</dd></div>
+        <div><dt>{data.stats.tours}</dt><dd>콘서트</dd></div>
       </dl>
     </section>
 
@@ -75,7 +76,7 @@ const ymLabel = (ym: string) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}�
 
     <section class="arc-sec">
       <p class="eyebrow">ACTIVITIES</p>
-      <div class="sec-head"><h2>활동 아카이브</h2><span>컴백·투어·예능을 활동별로 모았어요</span></div>
+      <div class="sec-head"><h2>활동 아카이브</h2><span>앨범·콘서트·예능을 활동별로 모았어요</span></div>
       <div class="filters">
         <div class="chips" id="year-chips"><button type="button" class="chip on" data-year="">전체</button>{years.map((y) => <button type="button" class="chip" data-year={y}>{y}</button>)}</div>
         <div class="chips" id="kind-chips"><button type="button" class="chip dark on" data-kind="">유형 전체</button>{kinds.map((k) => <button type="button" class="chip" data-kind={k}>{KIND_SHORT[k]}</button>)}</div>
@@ -101,7 +102,7 @@ const ymLabel = (ym: string) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}�
     {data.offSeason.length > 0 && (
       <section class="arc-sec">
         <p class="eyebrow">OFF-SEASON</p>
-        <div class="sec-head"><h2>공백기</h2><span>컴백·투어가 없던 달에도 이런 일이 있었어요</span></div>
+        <div class="sec-head"><h2>공백기</h2><span>앨범·콘서트가 없던 달에도 이런 일이 있었어요</span></div>
         <div class="off-grid">
           {data.offSeason.map((o) => (
             <a class="off" href={`/?month=${o.month}`}>
