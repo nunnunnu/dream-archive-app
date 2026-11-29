@@ -45,7 +45,6 @@ const short = (t: string) =>
 const eraNames = new Set([era.titleSong, era.title, ...era.keys].filter((x): x is string => Boolean(x)).map(sq));
 const fanchants = (await readIndex(kvStore(Astro.locals.runtime?.env)).catch(() => [])).filter((f) => f.verified && eraNames.has(sq(f.title)));
 ---
-import { eraKindLabel } from '../../lib/era-kinds';
 <Base title={era.title} current="archive">
   <nav class="crumbs wrap" aria-label="경로">
     <a href="/archive/">아카이브</a><span>/</span><span>{era.from.slice(0, 4)}</span><span>/</span><b>{era.title}</b>
