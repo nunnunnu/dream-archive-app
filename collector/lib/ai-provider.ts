@@ -1,4 +1,4 @@
-/** Groq 무료 모델 우선, OpenAI 유료 모델은 일시 장애·무료 한도 초과 때만 쓰는 공통 호출기. */
+/** 무료 모델 먼저: Groq → Gemini(무료 요금제) → OpenAI(유료, 마지막 예비). 앞이 한도·장애로 막히면 다음으로 넘긴다. */
 export interface AiEnv {
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
@@ -6,6 +6,9 @@ export interface AiEnv {
   GROQ_RERANK_MODEL?: string;
   OPENAI_API_KEY?: string;
   OPENAI_FALLBACK_MODEL?: string;
+  /** Google AI Studio 키 (무료 요금제). 없으면 건너뛴다 */
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
 }
 
 export interface AiRequest {
@@ -22,7 +25,7 @@ export interface AiRequest {
 export interface AiResult {
   value: string;
   usage: { input: number; output: number; costUsd: number };
-  provider: 'groq' | 'openai';
+  provider: 'groq' | 'gemini' | 'openai';
   model: string;
 }
 
@@ -47,8 +50,12 @@ export const retryAfterMs = (text: string) => {
   return m ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : 0;
 };
 
+// Gemini 무료 한도(분당·하루)에 걸리면 알려 준 시각까지 건너뛴다
+let geminiOutUntil = 0;
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 export class AiHttpError extends Error {
-  constructor(public provider: 'groq' | 'openai', public status: number, message: string) {
+  constructor(public provider: 'groq' | 'gemini' | 'openai', public status: number, message: string) {
     super(message);
   }
 }
@@ -91,6 +98,43 @@ async function groq(env: AiEnv, req: AiRequest): Promise<AiResult> {
   if (!value.trim()) throw new Error('Groq 응답이 비었어요');
   if (req.schema) JSON.parse(value);
   return { value, usage: { input: body.usage?.prompt_tokens ?? 0, output: body.usage?.completion_tokens ?? 0, costUsd: 0 }, provider: 'groq', model };
+}
+
+/** Gemini (Google AI Studio 무료 요금제): 정해진 모양(JSON 스키마)으로 답하게 한다. 이미지는 data URL 을 inlineData 로 */
+async function gemini(env: AiEnv, req: AiRequest): Promise<AiResult> {
+  const model = env.GEMINI_MODEL ?? GEMINI_MODEL;
+  if (Date.now() < geminiOutUntil) throw new AiHttpError('gemini', 429, 'Gemini 무료 한도 초과 (풀릴 때까지 건너뜀)');
+  const parts: unknown[] = [{ text: clean(req.input) }];
+  for (const url of req.images ?? []) {
+    const m = url.match(/^data:([^;]+);base64,(.+)$/);
+    if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+  }
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST', signal: AbortSignal.timeout(180_000),
+    headers: { 'x-goog-api-key': env.GEMINI_API_KEY ?? '', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: clean(req.instructions) }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { maxOutputTokens: req.maxOutputTokens ?? 8000, ...(req.schema ? { responseMimeType: 'application/json', responseJsonSchema: req.schema.schema } : {}) },
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    if (res.status === 429) {
+      // 하루 한도면 다음 날(태평양 0시 ≈ 한국 17시)까지, 분당이면 알려 준 만큼(없으면 1분)
+      const daily = /PerDay|per day/i.test(text);
+      const retry = Number(text.match(/"retryDelay":\s*"(\d+)s"/)?.[1] ?? 0) * 1000;
+      geminiOutUntil = Date.now() + (daily ? Math.max(retry, 3600_000) : Math.max(retry, 60_000));
+    }
+    throw new AiHttpError('gemini', res.status, `Gemini 요청 실패 ${res.status}: ${text.slice(0, 240)}`);
+  }
+  const body = await res.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
+  const c = body.candidates?.[0];
+  if (c?.finishReason === 'MAX_TOKENS') throw new Error('Gemini 응답이 잘림');
+  const value = (c?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+  if (!value.trim()) throw new Error('Gemini 응답이 비었어요');
+  if (req.schema) JSON.parse(value);
+  return { value, usage: { input: body.usageMetadata?.promptTokenCount ?? 0, output: body.usageMetadata?.candidatesTokenCount ?? 0, costUsd: 0 }, provider: 'gemini', model };
 }
 
 /** OpenAI Responses API 요청 본문 (바로 부를 때와 Batch 줄에 똑같이 쓴다) */
@@ -136,18 +180,32 @@ async function openai(env: AiEnv, req: AiRequest): Promise<AiResult> {
 
 export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
   aiStats.attempts++;
+  const why: string[] = [];
   if (env.GROQ_API_KEY) {
     try {
       return await groq(env, req);
     } catch (e) {
-      if (!env.OPENAI_API_KEY || !retryable(e)) throw e;
-      // 잔액이 없으면 예비도 소용없으니 Groq 오류를 그대로 (로그도 한 번만 남게)
-      if (openaiQuotaOut()) throw e;
-      if (!(e instanceof Error && e.message.includes('건너뜀'))) console.warn(`Groq 실패, OpenAI 예비 모델 사용: ${e instanceof Error ? e.message : String(e)}`);
+      if (!retryable(e) || (!env.GEMINI_API_KEY && !env.OPENAI_API_KEY)) throw e;
+      if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Groq: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
     }
   }
-  if (env.OPENAI_API_KEY) return openai(env, req);
-  throw new Error('GROQ_API_KEY 또는 OPENAI_API_KEY가 필요해요');
+  if (env.GEMINI_API_KEY) {
+    try {
+      const r = await gemini(env, req);
+      if (why.length) console.warn(`Groq 대신 Gemini 사용 (${why.join(' / ')})`);
+      return r;
+    } catch (e) {
+      if (!env.OPENAI_API_KEY || !(retryable(e) || !(e instanceof AiHttpError))) throw e;
+      if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Gemini: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
+    }
+  }
+  if (env.OPENAI_API_KEY) {
+    // 잔액이 없으면 예비도 소용없다
+    if (openaiQuotaOut()) throw new AiHttpError('openai', 429, `OpenAI 잔액 없음 (충전 전까지 부르지 않음)${why.length ? ` · ${why.join(' / ')}` : ''}`);
+    if (why.length) console.warn(`무료 모델이 막혀 OpenAI 예비 모델 사용: ${why.join(' / ')}`);
+    return openai(env, req);
+  }
+  throw new Error(why.length ? why.join(' / ') : 'GROQ_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY 중 하나가 필요해요');
 }
 
 export const hasAiKey = (env: AiEnv) => Boolean(env.GROQ_API_KEY || env.OPENAI_API_KEY);

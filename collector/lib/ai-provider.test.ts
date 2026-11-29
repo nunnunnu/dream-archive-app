@@ -62,6 +62,37 @@ test('Groq 하루 한도(TPD)에 걸린 모델은 풀릴 때까지 부르지 않
   } finally { globalThis.fetch = original; }
 });
 
+test('Groq가 막히면 Gemini(무료)로, Gemini도 분당 한도면 OpenAI로, 그 뒤엔 Gemini를 잠시 건너뛴다', async () => {
+  const original = globalThis.fetch;
+  const hits: string[] = [];
+  let geminiCalls = 0;
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.includes('groq')) { hits.push('groq'); return new Response('limit', { status: 429 }); }
+    if (u.includes('generativelanguage')) {
+      hits.push('gemini');
+      geminiCalls++;
+      return geminiCalls === 1
+        ? Response.json({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3 } })
+        : new Response('{"error":{"code":429,"details":[{"retryDelay":"30s"}]}}', { status: 429 });
+    }
+    hits.push('openai');
+    return Response.json(openAiResponse('{"ok":true}'));
+  }) as typeof fetch;
+  try {
+    const env = { GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k', OPENAI_API_KEY: 'o' };
+    const req = { instructions: 'x', input: 'y', schema: { name: 't', schema: { type: 'object' } }, primaryModel: 'gemini-chain-test' };
+    const a = await callAi(env, req);
+    assert.equal(a.provider, 'gemini');
+    assert.equal(a.usage.costUsd, 0);
+    const b = await callAi(env, req);
+    assert.equal(b.provider, 'openai');
+    const c = await callAi(env, req); // Gemini는 30초 동안 건너뛴다
+    assert.equal(c.provider, 'openai');
+    assert.equal(hits.filter((h) => h === 'gemini').length, 2);
+  } finally { globalThis.fetch = original; }
+});
+
 // 잔액 없음 상태는 10분 동안 남으니 이 파일 맨 끝에 둔다
 test('OpenAI 잔액 없음이면 그 뒤로는 OpenAI를 부르지 않고 바로 실패하고, 시도는 실패도 센다', async () => {
   const original = globalThis.fetch;

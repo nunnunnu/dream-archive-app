@@ -37,6 +37,8 @@ env:
   # D1(수집 상태)·R2(사이트 데이터)·KV 를 Cloudflare API 로 쓴다
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  # 두 번째 무료 모델 (Groq가 막히면 OpenAI 전에)
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   # DB 로컬 캐시(.cache/db) 암호화 키: 원문·제보가 들어 있어 공개 레포 캐시에 그대로 두지 않는다
   STATE_KEY: ${{ secrets.STATE_KEY }}
   # 수집 상태는 Supabase Postgres (db/state.sql·state2.sql). 파일 묶음(tgz)을 내려받고 올리지 않는다
