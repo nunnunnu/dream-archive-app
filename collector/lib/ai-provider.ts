@@ -53,6 +53,21 @@ export const retryAfterMs = (text: string) => {
 // Gemini 무료 한도(분당·하루)에 걸리면 알려 준 시각까지 건너뛴다
 let geminiOutUntil = 0;
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+// 무료 요금제 분당 한도 (AI Studio 기준 3.5 Flash-Lite 15회/분, 하루 500회). 한도에 닿으면 자리가 날 때까지 조금 기다린다
+const GEMINI_RPM = 14;
+const GEMINI_MAX_WAIT_MS = 20_000;
+const geminiCalls: number[] = [];
+/** 분당 한도 안에서 보낼 자리를 잡는다. 너무 오래 기다려야 하면 false (다음 모델로) */
+export async function geminiSlot(now = () => Date.now(), sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<boolean> {
+  for (;;) {
+    const t = now();
+    while (geminiCalls.length && geminiCalls[0] <= t - 60_000) geminiCalls.shift();
+    if (geminiCalls.length < GEMINI_RPM) { geminiCalls.push(t); return true; }
+    const wait = geminiCalls[0] + 60_000 - t + 50;
+    if (wait > GEMINI_MAX_WAIT_MS) return false;
+    await sleep(wait);
+  }
+}
 
 export class AiHttpError extends Error {
   constructor(public provider: 'groq' | 'gemini' | 'openai', public status: number, message: string) {
@@ -104,6 +119,7 @@ async function groq(env: AiEnv, req: AiRequest): Promise<AiResult> {
 async function gemini(env: AiEnv, req: AiRequest): Promise<AiResult> {
   const model = env.GEMINI_MODEL ?? GEMINI_MODEL;
   if (Date.now() < geminiOutUntil) throw new AiHttpError('gemini', 429, 'Gemini 무료 한도 초과 (풀릴 때까지 건너뜀)');
+  if (!(await geminiSlot())) throw new AiHttpError('gemini', 429, 'Gemini 분당 한도라 이번엔 건너뜀');
   const parts: unknown[] = [{ text: clean(req.input) }];
   for (const url of req.images ?? []) {
     const m = url.match(/^data:([^;]+);base64,(.+)$/);

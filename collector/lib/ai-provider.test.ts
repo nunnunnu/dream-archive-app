@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AiHttpError, aiStats, callAi, retryAfterMs } from './ai-provider.ts';
+import { AiHttpError, aiStats, callAi, geminiSlot, retryAfterMs } from './ai-provider.ts';
 
 const openAiResponse = (text: string) => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage: { input_tokens: 10, output_tokens: 2 } });
 
@@ -91,6 +91,21 @@ test('Groq가 막히면 Gemini(무료)로, Gemini도 분당 한도면 OpenAI로,
     assert.equal(c.provider, 'openai');
     assert.equal(hits.filter((h) => h === 'gemini').length, 2);
   } finally { globalThis.fetch = original; }
+});
+
+test('Gemini 분당 한도: 1분에 14번까지 바로, 그다음은 자리가 날 때까지 기다리고, 20초 넘게 기다려야 하면 건너뛴다', async () => {
+  let t = Date.now() + 10 * 864e5; // 다른 테스트가 남긴 호출 기록(지금 시각)과 겹치지 않게 먼 미래
+  const slept: number[] = [];
+  const now = () => t;
+  const sleep = async (ms: number) => { slept.push(ms); t += ms; };
+  for (let i = 0; i < 14; i++) { assert.equal(await geminiSlot(now, sleep), true); t += 3_000; } // 3초 간격으로 14번 (42초)
+  // 15번째: 가장 오래된 호출이 1분 지나려면 18초 남짓 → 기다렸다 보냄
+  assert.equal(await geminiSlot(now, sleep), true);
+  assert.ok(slept.length === 1 && slept[0] > 17_000 && slept[0] < 19_000);
+  // 한꺼번에 몰리면(같은 순간 14번 더) 20초 넘게 기다려야 해서 건너뜀
+  t += 61_000;
+  for (let i = 0; i < 14; i++) assert.equal(await geminiSlot(now, sleep), true);
+  assert.equal(await geminiSlot(now, sleep), false);
 });
 
 // 잔액 없음 상태는 10분 동안 남으니 이 파일 맨 끝에 둔다
