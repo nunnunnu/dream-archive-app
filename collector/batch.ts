@@ -6,6 +6,7 @@
 import './lib/env.ts';
 import { batchEnabled, BATCH_JOBS, BATCH_STATE, collectBatches, submitBatch, type BatchArticle, type BatchJob } from './lib/batch.ts';
 import { Budget } from './lib/budget.ts';
+import { d1Query } from './lib/pg.ts';
 import { JsonRepo } from './lib/repo.ts';
 
 const repo = new JsonRepo();
@@ -20,6 +21,13 @@ try {
   if (!process.argv.includes('--check')) for (const l of await submitBatch(repo, budget, now)) console.log(l);
 } finally {
   await budget.save();
+}
+// 하루 한 번 물어보기 기록 정리 (예전 KV 보관 기간과 같게: 질문·👍/👎 90일, 답 평가 180일)
+if (process.env.STORE === 'd1') {
+  const ago = (d: number) => new Date(now.getTime() - d * 864e5).toISOString();
+  for (const [sql, d] of [['DELETE FROM ask_logs WHERE at < ? AND id NOT LIKE \'kv-cost-%\'', 90], ['DELETE FROM ask_votes WHERE at < ?', 90], ['DELETE FROM ask_feedback WHERE at < ?', 180]] as const) {
+    await d1Query(sql, [ago(d)]).catch((err) => console.log(`물어보기 기록 정리 실패: ${(err as Error).message}`));
+  }
 }
 const queue = Object.values(await repo.getState<Record<string, BatchArticle>>(BATCH_STATE, {}));
 const jobs = await repo.getState<BatchJob[]>(BATCH_JOBS, []);

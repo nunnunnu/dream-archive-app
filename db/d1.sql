@@ -96,3 +96,46 @@ create table if not exists llm_usage (
   calls       integer not null default 0,
   updated_at  text not null
 );
+
+-- 물어보기 (KV에서 옮김, 2026-11-29). 사이트 /api/ask·ask-vote·ask-feedback·ask-log·admin/feedback 이 D1 연결(DB)로 쓴다
+-- 질문 한 번 = 한 줄: 최근 질문 목록(공개만), 같은 질문 횟수, 시간당·하루 횟수 제한, 이번 달 비용
+create table if not exists ask_logs (
+  id        text primary key,
+  qk        text not null,
+  at        text not null,
+  day       text not null,              -- 한국 날짜 YYYY-MM-DD
+  month     text not null,              -- 한국 달 YYYY-MM
+  ip_hash   text,
+  public    integer not null default 1,
+  cached    integer not null default 0, -- 같은 질문 답 재사용(AI 안 부름, 횟수 제한에 안 셈)
+  cost_usd  real not null default 0,
+  data      text                        -- 답 내용 JSON {q, a, category, sources, until, notFound, warn, costKrw} (답 만들기 전·실패면 비어 있음)
+);
+create index if not exists ask_logs_at_idx on ask_logs (at);
+create index if not exists ask_logs_qk_idx on ask_logs (qk);
+create index if not exists ask_logs_ip_idx on ask_logs (ip_hash, at);
+create index if not exists ask_logs_day_idx on ask_logs (day);
+create index if not exists ask_logs_month_idx on ask_logs (month);
+
+-- 👍/👎: voter 는 IP 해시(최근 질문 목록에서 누름) 또는 'fb:'+답 id(답 화면 평가). 같은 사람은 질문 하나에 하루 한 번
+create table if not exists ask_votes (
+  qk      text not null,
+  voter   text not null,
+  day     text not null,
+  rating  text not null check (rating in ('up', 'down')),
+  at      text not null,
+  primary key (qk, voter, day)
+);
+create index if not exists ask_votes_qk_idx on ask_votes (qk, at);
+
+-- 답 평가(👍/👎 이유·의견). mark: 어드민 표시 eval(평가 세트 후보) | seen(확인함)
+create table if not exists ask_feedback (
+  id       text primary key,
+  at       text not null,
+  rating   text not null,
+  ip_hash  text,
+  data     text not null,                -- {reason, note, question, answer, sources}
+  mark     text
+);
+create index if not exists ask_feedback_at_idx on ask_feedback (at);
+create index if not exists ask_feedback_ip_idx on ask_feedback (ip_hash, at);
