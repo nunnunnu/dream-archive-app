@@ -3,6 +3,7 @@
  * STORE=pg 면 Postgres videos 테이블, 아니면 data/state/youtube/YYYY-MM.json
  */
 import { readdir } from 'node:fs/promises';
+import { syncTable } from './dbCache.ts';
 import { pgClean, pgSelect, pgUpsert, usePg } from './pg.ts';
 import { DATA_DIR, readJson, writeJson } from './store.ts';
 import { toKstParts } from './time.ts';
@@ -15,7 +16,10 @@ let all: Map<string, Record<string, Video>> | null = null;
 async function loadAll() {
   if (!all) {
     all = new Map();
-    for (const r of await pgSelect<{ data: Video }>('videos', 'select=data&order=published_at.desc')) {
+    // 실행 사이 로컬 캐시(dbCache.ts)와 맞춰 바뀐 영상만 읽는다
+    const rows = await syncTable<{ video_id: string; data: Video; updated_at: string }>('videos', { keyOf: (r) => r.video_id, tsOf: (r) => r.updated_at },
+      (ts) => pgSelect('videos', `select=video_id,data,updated_at${ts ? `&updated_at=gte.${encodeURIComponent(ts)}` : ''}`));
+    for (const r of rows.sort((a, b) => b.data.publishedAt.localeCompare(a.data.publishedAt))) {
       const ym = monthOf(r.data.publishedAt);
       all.set(ym, { ...(all.get(ym) ?? {}), [r.data.videoId]: r.data });
     }
