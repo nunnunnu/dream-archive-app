@@ -4,6 +4,7 @@
  *  - data-pv-mode="modal": 가운데 창 (휴대폰은 화면 가득)
  * 유튜브는 재생을 눌렀을 때만 공식 플레이어(youtube-nocookie)를 넣고, X 는 공식 임베드(widgets.js)를 그 글을 고를 때만 불러온다.
  * 종류 칩(회차형), 연도·멤버 칩(모아보기형) 거르기도 여기서.
+ * data-pv-start="none"(소식): 처음엔 패널을 비워 두고, 고르면 root 에 pv-open 을 붙여 열고, 닫으면 다시 닫는다.
  */
 type Win = Window & { twttr?: { widgets?: { load: (el?: Element) => Promise<unknown> } } };
 
@@ -28,6 +29,7 @@ function loadX(): Promise<void> {
 
 for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
   const mode = root.dataset.pvMode as 'side' | 'modal';
+  const startNone = root.dataset.pvStart === 'none';
   const panel = root.querySelector<HTMLElement>('[data-pv-panel]')!;
   const modal = root.querySelector<HTMLElement>('[data-pv-modal]');
   const visible = () => [...root.querySelectorAll<HTMLElement>('[data-pv]')].filter((el) => !el.closest('[hidden]'));
@@ -49,7 +51,10 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
     // 재생 중인 영상은 멈춘다
     panel.querySelector('iframe')?.remove();
     if (mode === 'modal') modal!.hidden = true;
-    else { panel.classList.remove('sheet-open'); backdrop?.remove(); if (current) render(current, false); }
+    else if (startNone) {
+      panel.classList.remove('sheet-open'); backdrop?.remove();
+      panel.innerHTML = ''; root.classList.remove('pv-open'); current?.classList.remove('is-active');
+    } else { panel.classList.remove('sheet-open'); backdrop?.remove(); if (current) render(current, false); }
     document.documentElement.classList.remove('pv-lock');
     current?.focus({ preventScroll: true });
   }
@@ -66,7 +71,7 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
       ? `<div class="pv-x"><blockquote class="twitter-tweet" data-dnt="true" data-conversation="none" data-lang="ko"><a href="${esc(url)}"></a></blockquote><p class="pv-wait">X 게시물을 불러오는 중이에요</p></div>`
       : `<div class="pv-x"><button type="button" class="pv-loadx" data-loadx>X 게시물 보기</button></div>`;
     panel.innerHTML = `
-      <div class="pv-top"><p class="pv-label"><i class="ki ki-${esc(kind)}" aria-hidden="true"></i>${esc(label)}</p>${isOverlay() ? '<button type="button" class="pv-close" data-close>닫기</button>' : ''}</div>
+      <div class="pv-top"><p class="pv-label"><i class="ki ki-${esc(kind)}" aria-hidden="true"></i>${esc(label)}</p>${isOverlay() || startNone ? '<button type="button" class="pv-close" data-close>닫기</button>' : ''}</div>
       ${media}
       <b class="pv-title">${esc(title)}</b>
       <small class="pv-meta">${esc(meta)}</small>
@@ -86,13 +91,21 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
       box.innerHTML = `<blockquote class="twitter-tweet" data-dnt="true" data-conversation="none" data-lang="ko"><a href="${esc(url)}"></a></blockquote><p class="pv-wait">X 게시물을 불러오는 중이에요</p>`;
     }
     const fail = () => { const w = box.querySelector('.pv-wait'); if (w) w.textContent = 'X 게시물을 불러오지 못했어요. 아래 X에서 보기를 눌러 주세요.'; };
-    loadX().then(() => (window as Win).twttr!.widgets!.load(box)).then(() => { if (box.querySelector('iframe')) box.querySelector('.pv-wait')?.remove(); else fail(); }).catch(fail);
+    // 임베드 iframe 은 load() 가 끝난 뒤에 생기기도 한다 → 10초까지 기다렸다가 판단
+    const watch = (left: number) => {
+      if (!box.isConnected) return;
+      if (box.querySelector('iframe')) { box.querySelector('.pv-wait')?.remove(); return; }
+      if (left <= 0) { fail(); return; }
+      setTimeout(() => watch(left - 1), 300);
+    };
+    loadX().then(() => (window as Win).twttr!.widgets!.load(box)).then(() => watch(33)).catch(fail);
   }
 
   function select(el: HTMLElement) {
     current?.classList.remove('is-active');
     current = el;
     el.classList.add('is-active');
+    if (startNone) root.classList.add('pv-open');
     render(el, true);
     if (isOverlay()) open();
   }
@@ -119,12 +132,12 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
   modal?.addEventListener('click', (ev) => { if (ev.target === modal) close(); });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
-    if ((mode === 'modal' && !modal!.hidden) || panel.classList.contains('sheet-open')) close();
+    if ((mode === 'modal' && !modal!.hidden) || panel.classList.contains('sheet-open') || (startNone && root.classList.contains('pv-open'))) close();
   });
 
   // 처음: 넓은 화면의 오른쪽 패널은 맨 위 항목을 (자동 재생·X 불러오기 없이) 보여 준다
   const first = visible()[0];
-  if (mode === 'side' && first) { current = first; first.classList.add('is-active'); render(first, false); }
+  if (mode === 'side' && first && !startNone) { current = first; first.classList.add('is-active'); render(first, false); }
 
   // ── 종류 칩 (회차형) ──
   const kindNav = document.querySelector<HTMLElement>('[data-kind-filter]');

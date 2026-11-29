@@ -442,7 +442,10 @@ export function buildSeries(videos: Video[], events: PublicEvent[], acts: Activi
   // 우리 활동(팬미팅·콘서트 등 project 태그)에 이미 묶인 소식은 매체 이름(allure 등)으로 외부활동 시리즈를 만들지 않는다 (2026-11 Lele's Show 2 현장 릴스)
   for (const f of feed) {
     if (!f.series || !HINT_TYPE[f.series.kind]) continue;
-    if ((f.series.kind === '외부콘텐츠' || f.series.kind === '예능') && (f.tags ?? []).some((t) => t.startsWith('project:'))) continue;
+    // 단 같은 프로그램 태그(project:리무진서비스 + 단서 리무진서비스)면 그대로 쓴다
+    const hk = sq(f.series.name);
+    const otherProject = (f.tags ?? []).some((t) => { if (!t.startsWith('project:')) return false; const pk = sq(t.slice(8)); return pk !== hk && !pk.includes(hk) && !hk.includes(pk); });
+    if ((f.series.kind === '외부콘텐츠' || f.series.kind === '예능') && otherProject) continue;
     hint(HINT_TYPE[f.series.kind], f.series.name, feedRec(f));
   }
   // 기간 1주 이하 외부 예능 (1주 넘으면 아래 고정 출연, 유튜브 채널 출연은 채널 카드가 맡는다)
