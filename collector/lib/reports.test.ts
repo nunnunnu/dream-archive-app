@@ -109,3 +109,25 @@ test('일정 제보는 출처가 아니라 링크 내용으로: 내용이 맞으
   assert.equal(rs.guess.status, 'pending');
   assert.match(rs.guess.reviewReason!, /예고·추측/);
 });
+
+test('일정 제보 대조: 원문이 단체(멤버 없음)면 멤버를 다 적은 제보도 같고, 원문에 시간이 없으면 제보 시간은 어긋난 게 아니다', async () => {
+  const ev = (over: Record<string, unknown> = {}) => ({ date: '2026-08-29', time: null, end_date: null, end_time: null, timezone: null, target: 'THE DREAM SHOW', step: '방송', kind: '방송', members: [], evidence: 'x', ...over });
+  const ext = (events: unknown[]) => ({ source: { type: 'submission', id: 'x', url: 'u', title: '팬: 글', publishedAt: '2026-08-01T00:00:00Z' }, events, checked: events, dropped: [] }) as unknown as ExtractionRecord;
+  const byUrl: Record<string, ExtractionRecord> = {};
+  const repo = { getState: async (_k: string, d: unknown) => d, putState: async () => {}, getExtraction: async (_t: string, id: string) => byUrl[id] ?? null } as never;
+  const { submissionId } = await import('./submissions.ts');
+  const all = ['런쥔', '제노', '해찬', '재민', '천러', '지성'];
+  const add = (id: string, url: string, e: ExtractionRecord, over: Partial<Report>) => { byUrl[submissionId(url)] = e; return report({ id, type: 'add', url, eventId: '', eventTitle: '', date: '2026-08-29', time: '19:00', members: all, ...over }); };
+  const rs = {
+    group: add('group', 'https://x.com/a/1', ext([ev()]), {}),
+    noTime: add('noTime', 'https://x.com/a/2', ext([ev({ members: all })]), { time: '11:00' }),
+    missing: add('missing', 'https://x.com/a/3', ext([ev({ members: ['런쥔', '제노', '재민', '천러', '지성'] })]), {}),
+    wrongTime: add('wrongTime', 'https://x.com/a/4', ext([ev({ time: '20:00', members: all })]), {}),
+  };
+  const { finalizeReports } = await import('./reports.ts');
+  await finalizeReports(repo, rs, now);
+  assert.equal(rs.group.status, 'approved');
+  assert.equal(rs.noTime.status, 'approved');
+  assert.equal(rs.missing.status, 'pending'); // 원문에 해찬이 없으면 사람 확인
+  assert.equal(rs.wrongTime.status, 'pending'); // 원문 시간이 다르면 사람 확인
+});

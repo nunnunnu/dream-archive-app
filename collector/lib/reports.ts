@@ -103,10 +103,11 @@ export function isOfficialReportSource(ext: ExtractionRecord): boolean {
   return false;
 }
 
-const sameMembers = (claimed: string[], actual: string[]) => claimed.every((m) => actual.includes(m));
+// 원문이 멤버를 안 적었으면(단체) 제보가 멤버를 다 적어도 같은 일정, 원문에 시간이 없으면 제보 시간은 어긋난 게 아니다
+const sameMembers = (claimed: string[], actual: string[]) => !actual.length || claimed.every((m) => actual.includes(m));
 const matching = (r: Report, ext: ExtractionRecord) => ext.checked.filter((e) =>
   (!r.date || e.date === r.date)
-  && (!r.time || e.time === r.time)
+  && (!r.time || !e.time || e.time === r.time)
   && (!r.members.length || sameMembers(r.members, e.members)),
 );
 
