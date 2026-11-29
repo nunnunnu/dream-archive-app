@@ -109,6 +109,14 @@ export function mergeVarietySpellings(acts: Activity[]): Activity[] {
   return out;
 }
 
+/** 방송 위주 묶음: 방송·발매가 3/4 이상, 방송 2번 이상, 일주일 넘게 이어짐 */
+export function broadcastHeavy(list: { kind: string; date: string; endDate?: string | null }[]): boolean {
+  const bc = list.filter((e) => e.kind === '방송').length;
+  const dates = list.flatMap((e) => [e.date, e.endDate ?? e.date]).sort();
+  return bc >= 2 && list.filter((e) => e.kind === '방송' || e.kind === '발매').length / list.length >= 0.75
+    && Date.parse(dates.at(-1)!) - Date.parse(dates[0]) > 7 * 864e5;
+}
+
 export function findActivities(events: PublicEvent[], extraKeys: string[], articles: { title: string }[] = []): Activity[] {
   // 1) 어휘
   const display = new Map<string, string>();
@@ -200,6 +208,9 @@ export function findActivities(events: PublicEvent[], extraKeys: string[], artic
       : /팝업|pop[\s-]?up/i.test(text) ? '팝업'
       : list.some((e) => e.kind === '발매') && /정규|미니|싱글|앨범|album|발매/i.test(text) ? '컴백'
       : list.every((e) => e.kind === '방송' || e.kind === '발매') ? '예능'
+      // 방송 위주(방송·발매 3/4 이상, 방송 2번 이상)인데 출연 소식("지성 출연", 기타)이 한두 개 섞인 경우도 예능 (2026 왕자와 거지).
+      // 일주일 안에 끝난 것은 예능이면 아카이브에서 빠지므로(eras.ts) 활동으로 둔다
+      : broadcastHeavy(list) ? '예능'
       : '활동';
     // 주인: 유닛 이름이 나오면 유닛, 모두 같은 한 멤버면 그 멤버, 아니면 단체
     // 유닛: 제목에 유닛 이름(영문)이 나올 때만 ("제노·재민"처럼 멤버 이름만 나열된 건 멤버로)
