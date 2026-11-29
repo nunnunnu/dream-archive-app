@@ -12,6 +12,22 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const narrow = () => window.matchMedia('(max-width: 900px)').matches;
 const LABEL: Record<string, string> = { shorts: '쇼츠', video: '영상', x: '게시물' }; // X 는 아이콘(𝕏)이 앞에 붙는다
 
+/** 인스타그램 주소 → 게시물 코드 (릴스인지) */
+const igCode = (url: string) => { const m = url.match(/instagram\.com\/(p|reel|reels|tv)\/([\w-]+)/); return m ? { code: m[2], reel: m[1] !== 'p' } : null; };
+// 인스타그램 임베드는 자기 높이를 부모에 알려 준다 ({type:'MEASURE', details:{height}}) → 릴스 틀 높이를 맞춘다 (아래 흰 공간·잘림 없게)
+window.addEventListener('message', (ev) => {
+  if (ev.origin !== 'https://www.instagram.com') return;
+  let d: { type?: string; details?: { height?: number } } | null = null;
+  try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch { return; }
+  if (d?.type !== 'MEASURE' || !d.details?.height) return;
+  for (const f of document.querySelectorAll<HTMLIFrameElement>('.pv-reel iframe')) {
+    if (f.contentWindow !== ev.source) continue;
+    const box = f.parentElement!;
+    box.style.height = `${Math.ceil(d.details.height)}px`;
+    // 재생이 막힌 릴스(광고·음원 등, 올린 쪽 설정)는 아래 좋아요·댓글 칸 없이 짧게 온다 (막힘 약 400px, 재생됨 약 650px)
+    if (d.details.height < 520 && !box.nextElementSibling?.classList.contains('pv-note')) box.insertAdjacentHTML('afterend', '<p class="pv-note">올린 계정이 다른 사이트 재생을 막아 둔 릴스예요. 아래 인스타그램에서 보기를 눌러 주세요.</p>');
+  }
+});
 let igLoading: Promise<void> | null = null;
 function loadIg(): Promise<void> {
   if ((window as Win).instgrm) return Promise.resolve();
@@ -83,6 +99,8 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
     else if (kind === 'x') media = auto
       ? `<div class="pv-x"><blockquote class="twitter-tweet" data-dnt="true" data-conversation="none" data-lang="ko"><a href="${esc(url)}"></a></blockquote><p class="pv-wait">X 게시물을 불러오는 중이에요</p></div>`
       : `<div class="pv-x"><button type="button" class="pv-loadx" data-loadx>X 게시물 보기</button></div>`;
+    // 인스타그램 릴스: 공식 임베드 주소를 정해진 비율 틀에 바로 넣는다 (embed.js 가 크기를 다시 잡는 동안 "더 보기" 띠가 영상 위로 올라오던 것). 누르면 이 안에서 재생
+    else if (kind === 'ig' && igCode(url)?.reel) media = `<div class="pv-reel"><iframe src="https://www.instagram.com/reel/${esc(igCode(url)!.code)}/embed/" title="${esc(title || '인스타그램 릴스')}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen scrolling="no"></iframe></div>`;
     else if (kind === 'ig') media = `<div class="pv-x pv-ig"><blockquote class="instagram-media" data-instgrm-permalink="${esc(url.split('?')[0])}" data-instgrm-version="14"><a href="${esc(url)}"></a></blockquote><p class="pv-wait">인스타그램 게시물을 불러오는 중이에요</p></div>`;
     panel.innerHTML = `
       <div class="pv-top"><p class="pv-label"><i class="ki ki-${esc(kind)}" aria-hidden="true"></i>${esc(label)}</p>${isOverlay() || startNone ? '<button type="button" class="pv-close" data-close>닫기</button>' : ''}</div>
@@ -95,7 +113,7 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pv-root]')) {
         ${url ? `<a class="pv-btn out" href="${esc(url)}" target="_blank" rel="noopener">${outLabel} ↗</a>` : ''}
       </div>`;
     if (kind === 'x' && auto) showX();
-    if (kind === 'ig') showIg();
+    if (kind === 'ig' && !igCode(url)?.reel) showIg();
   }
 
   function showX() {

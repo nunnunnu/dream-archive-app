@@ -205,4 +205,9 @@ html.pv-lock { overflow: hidden; }
 
 .ki-ig { border: 1.5px solid currentColor; border-radius: 4px; width: 12px; height: 12px; }
 .ki-ig::after { content: ''; position: absolute; left: 2.5px; top: 2.5px; width: 4px; height: 4px; border: 1.5px solid currentColor; border-radius: 50%; }
-.pv-ig .instagram-media { margin: 0 auto !important; min-width: 0 !important; width: 100% !important; }
+.pv-ig .instagram-media { margin: 0 auto !important; }
+
+/* 인스타그램 릴스 임베드: 머리(계정)·영상·아래(더 보기·좋아요) 비율 그대로 (폭 326px 이상이어야 인스타그램 모양이 안 깨짐) */
+.pv-reel { width: 100%; max-width: 400px; min-width: 326px; margin: 0 auto; height: 640px; border-radius: 12px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+.pv-reel iframe { width: 100%; height: 100%; border: 0; display: block; }
+.pv-note { margin: 0; font-size: 12.5px; color: var(--sub); line-height: 1.5; text-align: center; }
