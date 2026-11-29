@@ -139,3 +139,12 @@ create table if not exists ask_feedback (
 );
 create index if not exists ask_feedback_at_idx on ask_feedback (at);
 create index if not exists ask_feedback_ip_idx on ask_feedback (ip_hash, at);
+
+-- 예전 KV 자리 (KV에서 옮김, 2026-11-29): 데이터 고치기 수정 목록(edits), 응원법 채보(chart:<곡ID>, chart-prev:<곡ID>), 공개 곡 목록(fanchant-index)
+-- 사이트는 site/src/lib/kv-d1.ts 로 KV 와 같은 모양(get·put·list·delete)으로 쓴다
+create table if not exists kv_store (
+  key         text primary key,
+  value       text not null,
+  expires_at  text,
+  updated_at  text not null
+);

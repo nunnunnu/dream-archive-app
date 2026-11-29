@@ -4,10 +4,6 @@ pages_build_output_dir = "./dist"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
-# 제보·질문 횟수 제한·답변 평가(👍/👎) 저장
-[[kv_namespaces]]
-binding = "REPORTS"
-id = "4225a7e3871048e8999155e3d16010e1"
 
 # 사이트 데이터(site/)·물어보기 자료(ask/): 수집기가 npm run publish:site 로 올림. 공개 주소 없이 사이트 서버만 읽는다
 [[r2_buckets]]

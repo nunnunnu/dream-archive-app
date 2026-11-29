@@ -1,4 +1,5 @@
 ---
+import { kvStore } from '../../lib/kv-d1';
 /** 응원법 게임 플레이: /game/play?song=<곡ID>&mode=step1|step2|step3|live&from=&to= (공개된 채보만, KV) */
 import Base from '../../layouts/Base.astro';
 import GamePlay from '../../components/GamePlay.astro';
@@ -11,7 +12,7 @@ const mode = (['step1', 'step2', 'step3', 'live'] as const).find((m) => m === q.
 const from = q.has('from') ? Number(q.get('from')) : undefined;
 const to = q.has('to') ? Number(q.get('to')) : undefined;
 // 채보는 KV에서 바로 (저장하면 1분 안에 반영), 판정 상수는 config/fanchant.json → 버킷 fanchant/index.json
-const chart = await readPublicChart(Astro.locals.runtime?.env?.REPORTS, song);
+const chart = await readPublicChart(kvStore(Astro.locals.runtime?.env), song);
 const index = await loadPublic<{ config?: Partial<FanchantConfig> }>(Astro.locals, 'fanchant/index.json', {});
 const config = { ...FANCHANT_DEFAULTS, ...(index.config ?? {}) };
 const range = from != null && to != null && Number.isFinite(from) && Number.isFinite(to) && to > from;

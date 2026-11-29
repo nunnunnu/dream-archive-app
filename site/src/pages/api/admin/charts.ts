@@ -6,6 +6,7 @@
  *  POST /api/admin/charts {action:'delete', songId}  지우기 (지운 것도 chart-prev:<곡ID> 에 30일 남김)
  * verified 가 켜진 채보는 저장하면 바로(엣지 캐시 1분 안) 공개 게임에 나온다. 공개 곡 목록 KV fanchant-index 도 같이 고친다.
  */
+import { kvStore } from '../../../lib/kv-d1';
 import type { APIRoute } from 'astro';
 import { loadPublic } from '../../../lib/data';
 import { checkChart, indexEntry, SONG_ID, type FanchantChart } from '../../../lib/fanchant';
@@ -16,7 +17,7 @@ const PREV_TTL = 30 * 86400;
 const MAX_BODY = 400_000;
 
 export const GET: APIRoute = async ({ url, locals }) => {
-  const kv = locals.runtime?.env?.REPORTS;
+  const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   const id = url.searchParams.get('id');
   if (id) {
@@ -39,7 +40,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  const kv = locals.runtime?.env?.REPORTS;
+  const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ ok: false, error: '채보가 너무 커요' }, 413);

@@ -5,9 +5,9 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { d1Query } from './pg.ts';
 import { checkChart, FANCHANT_DEFAULTS, indexEntry, publicChart, type FanchantChart, type FanchantConfig } from '../../site/src/lib/fanchant.ts';
 
-export interface KvAccess { accountId: string; token: string; namespaceId: string }
 
 export function fanchantConfig(root: string): FanchantConfig {
   const p = join(root, 'config', 'fanchant.json');
@@ -36,30 +36,17 @@ export function buildFanchantFiles(charts: unknown[], config: FanchantConfig, me
   return { files, log };
 }
 
-async function readCharts(c: KvAccess): Promise<unknown[]> {
-  const base = `https://api.cloudflare.com/client/v4/accounts/${c.accountId}/storage/kv/namespaces/${c.namespaceId}`;
-  const headers = { Authorization: `Bearer ${c.token}` };
-  const names: string[] = [];
-  let cursor = '';
-  do {
-    const res = await fetch(`${base}/keys?prefix=chart:&limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers });
-    if (!res.ok) throw new Error(`채보 목록 읽기 실패 ${res.status}`);
-    const body = (await res.json()) as { result?: { name: string }[]; result_info?: { cursor?: string } };
-    names.push(...(body.result ?? []).map((k) => k.name));
-    cursor = body.result_info?.cursor ?? '';
-  } while (cursor);
-  return Promise.all(names.map(async (n) => {
-    const res = await fetch(`${base}/values/${encodeURIComponent(n)}`, { headers });
-    if (!res.ok) throw new Error(`채보 ${n} 읽기 실패 ${res.status}`);
-    return res.json();
-  }));
+/** 어드민이 저장한 채보 전부: D1 kv_store 의 chart:<곡ID> (예전 KV 자리) */
+async function readCharts(): Promise<unknown[]> {
+  const rows = await d1Query<{ value: string }>("SELECT value FROM kv_store WHERE key >= 'chart:' AND key < 'chart;' AND (expires_at IS NULL OR expires_at > ?)", [new Date().toISOString()]);
+  return rows.map((r) => JSON.parse(r.value));
 }
 
-/** KV → data/public/fanchant/. 없어진(공개 취소·삭제) 곡 파일은 지운다 */
-export async function syncFanchant(root: string, kv: KvAccess, memberSlugs: string[] = []): Promise<string[]> {
+/** D1 채보 → data/public/fanchant/. 없어진(공개 취소·삭제) 곡 파일은 지운다 */
+export async function syncFanchant(root: string, memberSlugs: string[] = []): Promise<string[]> {
   let charts: unknown[];
   try {
-    charts = await readCharts(kv);
+    charts = await readCharts();
   } catch (err) {
     return [`응원법 채보를 못 읽어서 기존 공개 파일을 그대로 둬요: ${(err as Error).message}`];
   }

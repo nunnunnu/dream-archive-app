@@ -5,6 +5,7 @@
  *  POST /api/admin/edits {action:'delete', id, rev?}   수정 되돌리기
  * 사이트는 데이터를 읽을 때 이 목록을 덧씌우고(lib/data.ts), 수집기도 다음 수집 때 결과에 넣는다.
  */
+import { kvStore } from '../../../lib/kv-d1';
 import type { APIRoute } from 'astro';
 import { loadRaw } from '../../../lib/data';
 import { EDITS_KEY, EVENT_KINDS, linkKey, normalizeEvent, normUrl, type Edit, type EditKind, type EditOp, type EditsDoc } from '../../../lib/edits';
@@ -100,14 +101,14 @@ async function clean(locals: App.Locals, raw: any, id: string, now: string): Pro
 }
 
 export const GET: APIRoute = async ({ locals }) => {
-  const kv = locals.runtime?.env?.REPORTS;
+  const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   const doc = (await kv.get<EditsDoc>(EDITS_KEY, 'json')) ?? { rev: 0, items: [] };
   return json({ ok: true, ...doc, seriesTypes: SERIES_TYPES, eventKinds: EVENT_KINDS, feedTypes: FEED_TYPES });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  const kv = locals.runtime?.env?.REPORTS;
+  const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   let b: any;
   try { b = await request.json(); } catch { return json({ ok: false, error: '형식이 올바르지 않아요' }, 400); }

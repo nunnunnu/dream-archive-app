@@ -2,8 +2,9 @@
 // 사이트는 R2 연결(DATA)로 바로 읽는다: manifest.json(30초 기억)으로 최신 파일 이름(내용 지문)을 찾고, 그 파일은 바뀌지 않으니 오래 캐시한다.
 // R2 연결이 없으면 예전처럼 SITE_DATA_URL 주소에서 읽는다. → 수집만 하면 배포 없이 사이트에 반영된다.
 interface Manifest { version: string; updatedAt: string; files: Record<string, string> }
+import { kvStore } from './kv-d1';
 import { applyToFile, EDITS_KEY, isEditablePath, type Edit, type EditsDoc } from './edits';
-type Locals = { runtime?: { env?: { SITE_DATA_URL?: string; REPORTS?: KV; DATA?: R2Bucket } } };
+type Locals = { runtime?: { env?: { SITE_DATA_URL?: string; DATA?: R2Bucket; DB?: D1Database } } };
 const SITE_PREFIX = 'site/';
 const edge = () => (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
 const cfFetch = (url: string, cacheTtl: number) => fetch(url, { cf: { cacheTtl, cacheEverything: true } } as RequestInit);
@@ -75,7 +76,7 @@ export async function loadRaw<T>(locals: Locals, path: string, fallback: T): Pro
 let editsCache: { at: number; items: Edit[] } | null = null;
 export async function loadEdits(locals: Locals): Promise<Edit[]> {
   if (editsCache && Date.now() - editsCache.at < 15_000) return editsCache.items;
-  const kv = locals.runtime?.env?.REPORTS;
+  const kv = kvStore(locals.runtime?.env);
   const doc = kv ? await kv.get<EditsDoc>(EDITS_KEY, { type: 'json', cacheTtl: 60 }).catch(() => null) : null;
   editsCache = { at: Date.now(), items: doc?.items ?? [] };
   return editsCache.items;

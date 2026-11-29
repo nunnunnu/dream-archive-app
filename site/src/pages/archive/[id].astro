@@ -1,4 +1,5 @@
 ---
+import { kvStore } from '../../lib/kv-d1';
 import Base from '../../layouts/Base.astro';
 import Cover from '../../components/Cover.astro';
 import { groupNameRe, loadPublic, loadSite, md, ymd, type EraPage } from '../../lib/data';
@@ -41,7 +42,7 @@ const short = (t: string) =>
     .replace(GROUP_RE, '').replace(/\s{2,}/g, ' ').replace(/^[\s|·-]+|[\s|·-]+$/g, '').trim() || t;
 // 응원법 게임: 공개 채보 중 이 활동의 타이틀곡·활동 이름·키워드와 제목이 같은 곡
 const eraNames = new Set([era.titleSong, era.title, ...era.keys].filter((x): x is string => Boolean(x)).map(sq));
-const fanchants = (await readIndex(Astro.locals.runtime?.env?.REPORTS).catch(() => [])).filter((f) => f.verified && eraNames.has(sq(f.title)));
+const fanchants = (await readIndex(kvStore(Astro.locals.runtime?.env)).catch(() => [])).filter((f) => f.verified && eraNames.has(sq(f.title)));
 ---
 <Base title={era.title} current="archive">
   <nav class="crumbs wrap" aria-label="경로">

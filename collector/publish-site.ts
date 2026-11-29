@@ -41,16 +41,10 @@ function walk(dir: string): string[] {
   });
 }
 
-// Cloudflare (KV): 응원법 채보 읽기 (질문 자료는 아래 비공개 버킷으로)
-const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-const token = process.env.CLOUDFLARE_API_TOKEN;
-const toml = existsSync(join(ROOT, 'site', 'wrangler.toml')) ? readFileSync(join(ROOT, 'site', 'wrangler.toml'), 'utf8') : '';
-const ns = process.env.CF_KV_REPORTS_ID ?? toml.match(/binding\s*=\s*"REPORTS"\s*\nid\s*=\s*"([0-9a-f]{32})"/)?.[1];
-
-// 응원법 채보: 어드민에서 공개(verified)로 바꾼 것만 data/public/fanchant/ 로
-if (account && token && ns) {
+// 응원법 채보: 어드민에서 공개(verified)로 바꾼 것만 data/public/fanchant/ 로 (채보는 D1 kv_store, 판정 상수는 config/fanchant.json)
+if (process.env.STORE === 'd1') {
   const slugs = existsSync(join(PUBLIC_DIR, 'members.json')) ? ((JSON.parse(readFileSync(join(PUBLIC_DIR, 'members.json'), 'utf8')) as { members?: { slug: string }[] }).members ?? []).map((m) => m.slug) : [];
-  for (const line of await syncFanchant(ROOT, { accountId: account, token, namespaceId: ns }, slugs)) console.log(line);
+  for (const line of await syncFanchant(ROOT, slugs)) console.log(line);
 }
 
 const prev = JSON.parse((await r2GetText(`${SITE}manifest.json`)) ?? 'null') as { version?: string; files: Record<string, string> } | null;

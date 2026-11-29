@@ -26,7 +26,6 @@ interface Env {
   ASK_MODEL?: string;
   ASK_DAILY_LIMIT?: string;
   ASK_ALLOW_NO_KV?: string;
-  REPORTS?: KV;
   /** 사이트 데이터·물어보기 자료 (R2 dream-archive-data) */
   DATA?: R2Bucket;
   /** 제보·수집 상태 (D1 dream-archive) */
