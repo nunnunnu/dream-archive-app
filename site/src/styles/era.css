@@ -150,7 +150,8 @@ section.dark.shorts { background: #121212; }
 .tracks li.is-title { background: color-mix(in srgb, var(--accent) 22%, var(--card)); box-shadow: inset 3px 0 0 var(--accent); }
 .tr-no { font-size: 13px; font-weight: 700; color: var(--sub); }
 .tr-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.tr-name b { font-size: 15px; margin-right: 4px; overflow-wrap: anywhere; }
+.tr-name b, .tr-title { font-size: 15px; font-weight: 700; margin-right: 4px; overflow-wrap: anywhere; color: var(--text); text-decoration: none; }
+a.tr-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tr-chip { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; white-space: nowrap; }
 .tr-chip.title { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .tr-chip.dark { background: var(--dark); color: #fff; border-color: var(--dark); }

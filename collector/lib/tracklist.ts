@@ -6,12 +6,12 @@
 import type { Repo } from './repo.ts';
 import { GROUP } from './group.ts';
 
-export interface Track { no: number; disc: number; title: string; sec: number; /** 공식 MV 유튜브 id */ mv?: string }
+export interface Track { no: number; disc: number; title: string; sec: number; /** Apple Music 곡 주소 (한국 스토어) */ url?: string; /** 공식 MV 유튜브 id */ mv?: string }
 export interface Tracklist { tracks: Track[]; album: string; url: string }
 interface Saved { at: string; found?: Tracklist & { id: number } }
 interface EraLike { id: string; kind: string; title: string; titleSong?: string; release?: string; from: string; to: string; status: string; owner: { scope: string; members: string[]; label: string } }
 interface ItunesAlbum { wrapperType: string; collectionId: number; collectionName: string; artistName: string; releaseDate: string; trackCount: number; collectionViewUrl?: string }
-interface ItunesTrack { wrapperType: string; kind?: string; discNumber?: number; trackNumber: number; trackName: string; trackTimeMillis?: number }
+interface ItunesTrack { wrapperType: string; kind?: string; trackId?: number; discNumber?: number; trackNumber: number; trackName: string; trackTimeMillis?: number }
 
 const sq = (t: string) => t.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
 /** 스토어 이름의 꼬리 떼기: "Glitch Mode - The 2nd Album", "Candy - Winter Special Mini Album - EP", "Moonlight - Single", "Beatbox (Extended Version)" */
@@ -54,18 +54,21 @@ async function findTracklist(era: EraLike): Promise<(Tracklist & { id: number })
   // 앨범 이름으로 못 찾으면 타이틀곡 이름으로 (싱글·일본 앨범은 스토어 이름이 곡 이름)
   if (!album && era.titleSong && sq(era.titleSong) !== sq(era.title)) album = pickAlbum(era, artist, await itunes<ItunesAlbum>(`search?term=${encodeURIComponent(`${artist} ${era.titleSong}`)}&entity=album&limit=15`));
   if (!album) return undefined;
+  // 검색은 미국 스토어지만 앨범·곡 id 는 같아서 주소는 한국 스토어로 연다
+  const albumUrl = (album.collectionViewUrl ?? '').split('?')[0].replace('music.apple.com/us/', 'music.apple.com/kr/');
   const tracks = (await itunes<ItunesTrack>(`lookup?id=${album.collectionId}&entity=song`))
     .filter((t) => t.wrapperType === 'track' && t.kind === 'song')
-    .map((t) => ({ no: t.trackNumber, disc: t.discNumber ?? 1, title: t.trackName, sec: Math.round((t.trackTimeMillis ?? 0) / 1000) }))
+    .map((t) => ({ no: t.trackNumber, disc: t.discNumber ?? 1, title: t.trackName, sec: Math.round((t.trackTimeMillis ?? 0) / 1000), ...(albumUrl && t.trackId ? { url: `${albumUrl}?i=${t.trackId}` } : {}) }))
     .sort((a, b) => a.disc - b.disc || a.no - b.no);
-  return tracks.length ? { id: album.collectionId, album: album.collectionName, url: (album.collectionViewUrl ?? '').split('?')[0], tracks } : undefined;
+  return tracks.length ? { id: album.collectionId, album: album.collectionName, url: albumUrl, tracks } : undefined;
 }
 
 /** 앨범 아카이브에 트랙리스트를 붙인다 (못 찾으면 그대로). 돌려주는 값: 이번에 새로 찾은 앨범 수 */
-export async function attachTracklists<T extends EraLike>(repo: Repo, eras: T[], now: Date, maxCalls = 8): Promise<{ eras: (T & { tracklist?: Tracklist })[]; fetched: number; found: number }> {
+export async function attachTracklists<T extends EraLike>(repo: Repo, eras: T[], now: Date, maxCalls = Number(process.env.TRACKLIST_MAX_CALLS ?? 8)): Promise<{ eras: (T & { tracklist?: Tracklist })[]; fetched: number; found: number }> {
   const saved = await repo.getState<Record<string, Saved>>('tracklists', {});
   let calls = 0, fetched = 0;
-  const due = (era: T, s?: Saved) => !s || (s.found ? era.status === '활동 중' && days(s.at, now.toISOString()) >= 7 : days(s.at, now.toISOString()) >= 14);
+  // 곡 주소가 없는 예전 저장분(2026-11-29 처음 판)도 다시 받는다
+  const due = (era: T, s?: Saved) => !s || (s.found ? !s.found.tracks[0]?.url || (era.status === '활동 중' && days(s.at, now.toISOString()) >= 7) : days(s.at, now.toISOString()) >= 14);
   // 최근 앨범부터
   for (const era of [...eras].filter((e) => e.kind === '컴백').sort((a, b) => b.from.localeCompare(a.from))) {
     if (!due(era, saved[era.id]) || calls >= maxCalls) continue;

@@ -97,7 +97,7 @@ export type GuideType = '투표' | '앨범 구매' | '응모·신청' | '예매'
 export interface GuideItem { id: string; type: GuideType; title: string; start: string; startTime: string | null; due: string; dueTime: string | null; source: string; auto: boolean; url?: string; openEnded?: boolean; check?: boolean }
 export interface EraPage {
   /** 앨범 트랙리스트 (iTunes). 앨범 아카이브만 */
-  tracklist?: { tracks: { no: number; disc: number; title: string; sec: number; mv?: string }[]; album: string; url: string };
+  tracklist?: { tracks: { no: number; disc: number; title: string; sec: number; url?: string; mv?: string }[]; album: string; url: string };
   id: string; kind: string; title: string; subtitle?: string; titleSong?: string; release?: string;
   owner: { scope: string; members: string[]; label: string };
   keys: string[];

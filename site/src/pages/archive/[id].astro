@@ -115,7 +115,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
           <li class={t.isTitle ? 'is-title' : ''}>
             <span class="tr-no">{discs > 1 ? `${t.disc}-${t.no}` : t.no}</span>
             <span class="tr-name">
-              <b>{t.title}</b>
+              {t.url ? <a class="tr-title" href={t.url} target="_blank" rel="noopener" title="Apple Music에서 듣기">{t.title}</a> : <b>{t.title}</b>}
               {t.isTitle && <span class="tr-chip title">타이틀</span>}
               {t.mv && <a class="tr-chip" href={`https://www.youtube.com/watch?v=${t.mv}`} target="_blank" rel="noopener">MV</a>}
               {t.chart && <a class="tr-chip dark" href={`/game/play?song=${t.chart.songId}&mode=step1`}>응원법</a>}
@@ -125,7 +125,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
           </li>
         ))}
       </ol>
-      <p class="tr-note">공식 뮤비·응원법·음방이 있는 트랙만 링크가 보여요. 곡 정보 출처 <a href={tracklist!.url || undefined} target="_blank" rel="noopener">Apple Music</a></p>
+      <p class="tr-note">공식 뮤비·응원법·음방이 있는 트랙만 링크가 보여요. 곡 이름을 누르면 Apple Music으로 가요. 곡 정보 출처 <a href={tracklist!.url || undefined} target="_blank" rel="noopener">Apple Music</a></p>
     </div>
   </section>}
 

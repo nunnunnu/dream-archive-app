@@ -87,7 +87,7 @@ export interface EraPage {
   /** 이 활동 기사 (지난 기사 포함, 제목에 활동·곡 이름이 있는 것) */
   news: { date: string; title: string; url: string; publisher: string }[];
   /** 앨범 트랙리스트 (iTunes, collector/lib/tracklist.ts). 앨범 아카이브만 */
-  tracklist?: { tracks: { no: number; disc: number; title: string; sec: number; mv?: string }[]; album: string; url: string };
+  tracklist?: { tracks: { no: number; disc: number; title: string; sec: number; url?: string; mv?: string }[]; album: string; url: string };
 }
 
 const SONG_ALIASES: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, 'config', 'song-aliases.json'), 'utf8')).aliases;
