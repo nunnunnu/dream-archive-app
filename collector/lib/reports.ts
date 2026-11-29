@@ -128,21 +128,29 @@ export async function finalizeReports(repo: Repo, reports: Record<string, Report
       r.reviewReason = '원문을 아직 읽지 못했어요.';
       continue;
     }
-    if (!isOfficialReportSource(ext)) {
-      r.reviewReason = '등록된 공식 출처가 아니라 수동 확인이 필요해요.';
+    // 출처가 아니라 링크 내용으로 판단한다: 링크 원문에 제보한 일정(날짜·시간·멤버)이 확정으로 있으면 승인
+    //  (뽑은 일정은 원문 문장과 다시 대조해 원문에 없는 건 이미 버렸다. 캘린더에서는 출처 하나뿐인 일정은 여전히 '확인 대기')
+    if (!ext.events.length && !ext.dropped.length) {
+      Object.assign(r, { status: 'rejected', reviewedAt: now.toISOString(), reviewMode: 'auto', reviewReason: '링크에서 일정을 찾지 못했어요.' });
       continue;
     }
     const found = matching(r, ext);
     if (!found.length) {
-      r.reviewReason = '제보한 날짜·시간·멤버를 원문에서 확인하지 못했어요.';
+      r.reviewReason = ext.checked.length ? '링크 내용의 날짜·시간·멤버가 제보와 달라서 확인이 필요해요.' : '링크에서 일정을 원문과 맞춰 보지 못해서 확인이 필요해요.';
       continue;
     }
+    const sure = found.filter((e) => e.date && !/\(추측:|미공개|추측/.test(e.step));
+    if (!sure.length) {
+      r.reviewReason = '링크 내용이 확정이 아닌 예고·추측이라 확인이 필요해요.';
+      continue;
+    }
+    const official = isOfficialReportSource(ext);
     if (r.type === 'fix') {
       const target = { id: r.eventId, date: r.date, title: r.eventTitle, reason: r.message, reportId: r.id };
       stateOverrides.patch = stateOverrides.patch.filter((p) => p.reportId !== r.id);
       stateOverrides.patch.push({ ...target, set: { ...(r.date ? { date: r.date } : {}), ...(r.time ? { time: r.time } : {}), ...(r.members.length ? { members: r.members } : {}), url: r.url } });
     }
-    Object.assign(r, { status: 'approved', reviewedAt: now.toISOString(), reviewMode: 'auto', reviewReason: '공식 원문 대조를 통과해 자동 승인했어요.' });
+    Object.assign(r, { status: 'approved', reviewedAt: now.toISOString(), reviewMode: 'auto', reviewReason: official ? '공식 원문 대조를 통과해 자동 승인했어요.' : '링크 내용에서 제보한 일정을 확인해 자동 승인했어요.' });
     approved++;
   }
   await repo.putState('report-overrides', stateOverrides);
