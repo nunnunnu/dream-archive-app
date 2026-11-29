@@ -34,7 +34,16 @@ const fanchantIndex = await loadPublic<{ config?: Record<string, unknown> }>(Ast
 
     <section id="panel-reports" role="tabpanel" aria-labelledby="tab-reports">
       <p class="admin-hint">AI가 자동으로 판단하지 못한 제보예요. 승인·거절은 다음 수집(15~30분 안)에 반영돼요.</p>
+      <h2 class="admin-sub">사람이 확인할 제보 <span class="admin-n" data-count="human"></span></h2>
       <div id="reports-pending" class="admin-list"><div class="card admin-item" aria-hidden="true"><span class="skel-line w60"></span><span class="skel-line w80"></span><span class="skel-line w40"></span></div></div>
+      <details class="admin-waiting">
+        <summary>배치로 판정 대기 <span class="admin-n" data-count="batch"></span><small>일주일 넘은 소식 · 매일 5:30에 AI가 한 번에 판정</small></summary>
+        <div id="reports-batch" class="admin-list"></div>
+      </details>
+      <details class="admin-waiting">
+        <summary>AI가 곧 판정할 제보 <span class="admin-n" data-count="ai"></span><small>다음 수집(15~30분 안) 때 AI가 판정·원문 읽기</small></summary>
+        <div id="reports-ai" class="admin-list"></div>
+      </details>
       <h2 class="admin-sub">최근 처리한 제보 (14일)</h2>
       <div id="reports-recent" class="admin-list"></div>
     </section>
@@ -199,6 +208,11 @@ const fanchantIndex = await loadPublic<{ config?: Record<string, unknown> }>(Ast
   .admin-tabs .n { color: var(--faint); font-weight: 500; }
   .admin-hint { color: var(--sub); font-size: 13px; margin: 0 0 12px; }
   .admin-sub { font-size: 15px; margin: 28px 0 10px; }
+  .admin-n { color: var(--sub); font-weight: 600; margin-left: 4px; }
+  .admin-waiting { margin-top: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+  .admin-waiting > summary { cursor: pointer; padding: 12px 14px; font-weight: 700; font-size: 14px; }
+  .admin-waiting > summary small { display: block; color: var(--sub); font-weight: 500; font-size: 12px; margin-top: 2px; }
+  .admin-waiting > .admin-list { padding: 0 12px 12px; }
   .admin-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .admin-days { font-size: 13px; color: var(--sub); display: flex; gap: 6px; align-items: center; }
   .admin-list { display: grid; gap: 10px; }

@@ -130,11 +130,21 @@ function reportRow(r: Report, decision?: Decision) {
 async function loadReports() {
   const pendingBox = $('reports-pending');
   const recentBox = $('reports-recent');
+  const batchBox = document.getElementById('reports-batch');
+  const aiBox = document.getElementById('reports-ai');
+  const empty = (t: string) => el(`<div class="card admin-empty">${t}</div>`);
   try {
-    const d = await api<{ pending: Report[]; recent: Report[]; decisions: Record<string, Decision> }>('/api/admin/reports');
-    pendingBox.replaceChildren(...(d.pending.length ? d.pending.map((r) => reportRow(r, d.decisions[r.id])) : [el('<div class="card admin-empty">확인할 제보가 없어요.</div>')]));
-    recentBox.replaceChildren(...(d.recent.length ? d.recent.map((r) => reportRow(r)) : [el('<div class="card admin-empty">최근 처리한 제보가 없어요.</div>')]));
-    setCount('reports', d.pending.filter((r) => !d.decisions[r.id]).length);
+    const d = await api<{ pending: Report[]; batch?: Report[]; ai?: Report[]; recent: Report[]; decisions: Record<string, Decision> }>('/api/admin/reports');
+    pendingBox.replaceChildren(...(d.pending.length ? d.pending.map((r) => reportRow(r, d.decisions[r.id])) : [empty('사람이 확인할 제보가 없어요.')]));
+    batchBox?.replaceChildren(...((d.batch ?? []).length ? d.batch!.map((r) => reportRow(r, d.decisions[r.id])) : [empty('배치로 기다리는 제보가 없어요.')]));
+    aiBox?.replaceChildren(...((d.ai ?? []).length ? d.ai!.map((r) => reportRow(r, d.decisions[r.id])) : [empty('AI가 판정할 제보가 없어요.')]));
+    recentBox.replaceChildren(...(d.recent.length ? d.recent.map((r) => reportRow(r)) : [empty('최근 처리한 제보가 없어요.')]));
+    // 탭 숫자는 사람이 볼 것만
+    const human = d.pending.filter((r) => !d.decisions[r.id]).length;
+    setCount('reports', human);
+    setCount('human', human);
+    setCount('batch', (d.batch ?? []).length);
+    setCount('ai', (d.ai ?? []).length);
   } catch (err) {
     pendingBox.replaceChildren(el(`<div class="card admin-empty">${esc((err as Error).message)}</div>`));
   }

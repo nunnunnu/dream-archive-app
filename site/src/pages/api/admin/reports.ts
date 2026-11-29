@@ -25,7 +25,13 @@ export const GET: APIRoute = async ({ locals }) => {
     .filter((r) => (r.reviewedAt ?? r.createdAt) >= since)
     .sort((a, b) => (b.reviewedAt ?? b.createdAt).localeCompare(a.reviewedAt ?? a.createdAt))
     .slice(0, 30);
-  return json({ ok: true, pending, recent, decisions });
+  // 대기 제보를 세 갈래로: 사람이 볼 것 / 하루 한 번 배치가 판정할 것 / 다음 수집 때 AI가 판정할 것 (어드민에서 따로 보이게)
+  const isBatch = (r: Report) => Boolean(r.batchJob) || /배치로/.test(r.reviewReason ?? '');
+  const isAiSoon = (r: Report) => !r.reviewReason || /AI 판정을 기다려요|원문을 아직 읽지 못했어요/.test(r.reviewReason);
+  const batch = pending.filter(isBatch);
+  const ai = pending.filter((r) => !isBatch(r) && isAiSoon(r));
+  const human = pending.filter((r) => !isBatch(r) && !isAiSoon(r));
+  return json({ ok: true, pending: human, batch, ai, recent, decisions });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
