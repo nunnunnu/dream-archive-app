@@ -129,11 +129,23 @@ async function extractionsOf(type: string) {
   return extractionCache.get(type)!;
 }
 let noticeCache: Map<string, NoticeRecord> | null = null;
+/** D1에 저장된 모양(JSON 문자열). 살아 있는 객체는 다른 코드가 고칠 수 있어서 비교는 이 기록과 한다 */
+const savedJson = new Map<string, string>();
+/** 저장된 것과 다른 것만 골라 기록을 갱신한다 */
+function onlyChanged<T>(prefix: string, items: T[], idOf: (x: T) => string): T[] {
+  return items.filter((x) => {
+    const k = `${prefix}:${idOf(x)}`, j = JSON.stringify(x);
+    if (savedJson.get(k) === j) return false;
+    savedJson.set(k, j);
+    return true;
+  });
+}
 async function noticesAll() {
   if (!noticeCache) {
     const rows = await syncTable<{ id: string; data: NoticeRecord; updated_at: string }>('notices', { keyOf: (r) => r.id, tsOf: (r) => r.updated_at },
       (ts) => pgSelect('notices', `select=id,data,updated_at${since('updated_at', ts)}`));
     noticeCache = new Map(rows.map((r) => [r.id, r.data]));
+    for (const r of rows) savedJson.set(`n:${r.id}`, JSON.stringify(r.data));
   }
   return noticeCache;
 }
@@ -143,6 +155,7 @@ async function articlesAll() {
     const rows = await syncTable<{ guid: string; data: ArticleRecord; updated_at: string }>('articles', { keyOf: (r) => r.guid, tsOf: (r) => r.updated_at },
       (ts) => pgSelect('articles', `select=guid,data,updated_at${since('updated_at', ts)}`));
     articleCache = new Map(rows.map((r) => [r.guid, r.data]));
+    for (const r of rows) savedJson.set(`a:${r.guid}`, JSON.stringify(r.data));
   }
   return articleCache;
 }
@@ -167,9 +180,12 @@ export class JsonRepo implements Repo {
   }
   async putNotices(notices: NoticeRecord[]) {
     if (usePg()) {
+      // 바뀐 공지만 쓴다 (D1 무료 쓰기는 하루 10만 행)
       const cache = await noticesAll();
       for (const n of notices) cache.set(n.id, n);
-      return pgUpsert('notices', notices.map((n) => ({ id: n.id, posted_at: n.postedAt, title: n.title, url: n.url, data: pgClean(n), updated_at: now() })), 'id');
+      const changed = onlyChanged('n', notices, (n) => n.id);
+      if (!changed.length) return;
+      return pgUpsert('notices', changed.map((n) => ({ id: n.id, posted_at: n.postedAt, title: n.title, url: n.url, data: pgClean(n), updated_at: now() })), 'id');
     }
     const sorted = [...notices].sort((a, b) => Number(b.id) - Number(a.id));
     await writeJson('state/notices.json', Object.fromEntries(sorted.map((n) => [n.id, n])));
@@ -194,9 +210,12 @@ export class JsonRepo implements Repo {
   }
   async putArticles(articles: ArticleRecord[]) {
     if (usePg()) {
+      // 바뀐 기사만 쓴다
       const cache = await articlesAll();
       for (const a of articles) cache.set(a.guid, a);
-      return pgUpsert('articles', articles.map((a) => ({ guid: a.guid, published_at: a.publishedAt, title: a.title, status: a.status ?? null, data: pgClean(a), updated_at: now() })), 'guid');
+      const changed = onlyChanged('a', articles, (a) => a.guid);
+      if (!changed.length) return;
+      return pgUpsert('articles', changed.map((a) => ({ guid: a.guid, published_at: a.publishedAt, title: a.title, status: a.status ?? null, data: pgClean(a), updated_at: now() })), 'guid');
     }
     const byMonth = new Map<string, ArticleRecord[]>();
     for (const a of articles) byMonth.set(monthKey(a.publishedAt), [...(byMonth.get(monthKey(a.publishedAt)) ?? []), a]);

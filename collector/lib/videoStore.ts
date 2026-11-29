@@ -13,6 +13,8 @@ export const monthOf = (iso: string) => { const p = toKstParts(new Date(iso)); r
 
 // DB 모드: 영상 전체(수천 개)를 처음 한 번 읽어 달마다 나눠 둔다 (달마다 묻으면 130번 넘게 오가서 느림)
 let all: Map<string, Record<string, Video>> | null = null;
+/** D1에 저장된 모양(JSON). 불러온 영상 객체를 고친 뒤 저장해도 놓치지 않게 비교는 이 기록과 */
+const savedJson = new Map<string, string>();
 async function loadAll() {
   if (!all) {
     all = new Map();
@@ -22,6 +24,7 @@ async function loadAll() {
     for (const r of rows.sort((a, b) => b.data.publishedAt.localeCompare(a.data.publishedAt))) {
       const ym = monthOf(r.data.publishedAt);
       all.set(ym, { ...(all.get(ym) ?? {}), [r.data.videoId]: r.data });
+      savedJson.set(r.data.videoId, JSON.stringify(r.data));
     }
   }
   return all;
@@ -40,8 +43,17 @@ export async function readVideoMonth(ym: string): Promise<Record<string, Video>>
 
 export async function writeVideoMonth(ym: string, rec: Record<string, Video>): Promise<void> {
   if (usePg()) {
-    (await loadAll()).set(ym, { ...rec });
-    await pgUpsert('videos', Object.values(rec).map((v) => ({
+    // 그 달 영상 전부가 아니라 바뀐 영상만 쓴다
+    const all = await loadAll();
+    all.set(ym, { ...rec });
+    const changed = Object.values(rec).filter((v) => {
+      const j = JSON.stringify(v);
+      if (savedJson.get(v.videoId) === j) return false;
+      savedJson.set(v.videoId, j);
+      return true;
+    });
+    if (!changed.length) return;
+    await pgUpsert('videos', changed.map((v) => ({
       video_id: v.videoId, published_at: v.publishedAt, channel: v.channel, title: v.title, unavailable_at: v.unavailableAt ?? null, data: pgClean(v), updated_at: new Date().toISOString(),
     })), 'video_id');
     return;
