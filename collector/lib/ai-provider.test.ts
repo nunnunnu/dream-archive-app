@@ -108,6 +108,36 @@ test('Gemini 분당 한도: 1분에 14번까지 바로, 그다음은 자리가 �
   assert.equal(await geminiSlot(now, sleep), false);
 });
 
+test('Groq·Gemini가 막히면 Workers AI(무료)로, 이미지 요청은 Workers AI를 건너뛰고 OpenAI로', async () => {
+  const original = globalThis.fetch;
+  const hits: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes('groq')) { hits.push('groq'); return new Response('limit', { status: 429 }); }
+    if (u.includes('generativelanguage')) { hits.push('gemini'); return new Response('{"error":{"code":503}}', { status: 503 }); }
+    if (u.includes('/ai/v1/chat/completions')) {
+      hits.push('workers-ai');
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.chat_template_kwargs.enable_thinking, false);
+      return Response.json({ choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1600, completion_tokens: 200 } });
+    }
+    hits.push('openai');
+    return Response.json(openAiResponse('{"ok":true}'));
+  }) as typeof fetch;
+  try {
+    const env = { GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k', OPENAI_API_KEY: 'o', CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a' };
+    const req = { instructions: 'x', input: 'y', schema: { name: 't', schema: { type: 'object' } }, primaryModel: 'workers-chain-test' };
+    const a = await callAi(env, req);
+    assert.equal(a.provider, 'workers-ai');
+    assert.equal(a.usage.costUsd, 0);
+    const b = await callAi(env, { ...req, images: ['data:image/png;base64,AAAA'] });
+    assert.equal(b.provider, 'openai');
+    const c = await callAi({ ...env, WORKERS_AI: 'off' }, req);
+    assert.equal(c.provider, 'openai');
+    assert.equal(hits.filter((h) => h === 'workers-ai').length, 1);
+  } finally { globalThis.fetch = original; }
+});
+
 // 잔액 없음 상태는 10분 동안 남으니 이 파일 맨 끝에 둔다
 test('OpenAI 잔액 없음이면 그 뒤로는 OpenAI를 부르지 않고 바로 실패하고, 시도는 실패도 센다', async () => {
   const original = globalThis.fetch;

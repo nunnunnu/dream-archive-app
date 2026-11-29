@@ -1,4 +1,4 @@
-/** 무료 모델 먼저: Groq → Gemini(무료 요금제) → OpenAI(유료, 마지막 예비). 앞이 한도·장애로 막히면 다음으로 넘긴다. */
+/** 무료 모델 먼저: Groq → Gemini(무료 요금제) → Cloudflare Workers AI(하루 1만 뉴런 무료) → OpenAI(유료, 마지막 예비). 앞이 한도·장애로 막히면 다음으로 넘긴다. */
 export interface AiEnv {
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
@@ -9,6 +9,11 @@ export interface AiEnv {
   /** Google AI Studio 키 (무료 요금제). 없으면 건너뛴다 */
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  /** Cloudflare Workers AI (토큰에 Workers AI 권한 필요). WORKERS_AI=off 면 건너뛴다 */
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  WORKERS_AI?: string;
+  WORKERS_AI_MODEL?: string;
 }
 
 export interface AiRequest {
@@ -25,7 +30,7 @@ export interface AiRequest {
 export interface AiResult {
   value: string;
   usage: { input: number; output: number; costUsd: number };
-  provider: 'groq' | 'gemini' | 'openai';
+  provider: 'groq' | 'gemini' | 'workers-ai' | 'openai';
   model: string;
 }
 
@@ -69,8 +74,17 @@ export async function geminiSlot(now = () => Date.now(), sleep = (ms: number) =>
   }
 }
 
+// Workers AI: 무료는 하루 1만 뉴런(UTC 0시 초기화, $0.011 = 1천 뉴런). glm-4.7-flash 생각 끄면 한 번에 15~30뉴런.
+// 실행은 하루 50번쯤이라 실행 한 번에 300뉴런까지만 (넘으면 이번 실행은 건너뜀). 한도 오류가 오면 다음 UTC 0시까지 건너뛴다
+const WORKERS_AI_MODEL = '@cf/zai-org/glm-4.7-flash';
+const WORKERS_AI_PRICE: Record<string, [number, number]> = { '@cf/zai-org/glm-4.7-flash': [0.0605, 0.4] };
+const WORKERS_AI_RUN_NEURONS = 300;
+export const workersAiStats = { neurons: 0 };
+let workersAiOutUntil = 0;
+const nextUtcMidnight = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };
+
 export class AiHttpError extends Error {
-  constructor(public provider: 'groq' | 'gemini' | 'openai', public status: number, message: string) {
+  constructor(public provider: 'groq' | 'gemini' | 'workers-ai' | 'openai', public status: number, message: string) {
     super(message);
   }
 }
@@ -153,6 +167,42 @@ async function gemini(env: AiEnv, req: AiRequest): Promise<AiResult> {
   return { value, usage: { input: body.usageMetadata?.promptTokenCount ?? 0, output: body.usageMetadata?.candidatesTokenCount ?? 0, costUsd: 0 }, provider: 'gemini', model };
 }
 
+/** Cloudflare Workers AI (OpenAI 꼴 chat/completions). 글만 받는 모델이라 이미지 요청은 건너뛴다 */
+async function workersAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
+  const model = env.WORKERS_AI_MODEL ?? WORKERS_AI_MODEL;
+  if (req.images?.length) throw new AiHttpError('workers-ai', 400, 'Workers AI 모델은 이미지를 못 읽어서 건너뜀');
+  if (Date.now() < workersAiOutUntil) throw new AiHttpError('workers-ai', 429, 'Workers AI 오늘 무료 한도 초과 (풀릴 때까지 건너뜀)');
+  if (workersAiStats.neurons >= WORKERS_AI_RUN_NEURONS) throw new AiHttpError('workers-ai', 429, 'Workers AI 이번 실행 몫을 다 써서 건너뜀');
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions`, {
+    method: 'POST', signal: AbortSignal.timeout(120_000),
+    headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'system', content: clean(req.instructions) }, { role: 'user', content: clean(req.input) }],
+      max_tokens: req.maxOutputTokens ?? 8000,
+      // 생각을 켜면 출력이 10배 넘게 늘고(뉴런도) 40초 넘게 걸린다
+      chat_template_kwargs: { enable_thinking: false },
+      ...(req.schema ? { response_format: { type: 'json_schema', json_schema: { name: req.schema.name, strict: true, schema: req.schema.schema } } } : {}),
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    // 무료 하루 몫을 다 쓰면 429 또는 오류 코드 4006
+    if (res.status === 429 || /4006|daily free allocation|neurons/i.test(text)) workersAiOutUntil = nextUtcMidnight();
+    throw new AiHttpError('workers-ai', res.status === 400 && /4006/.test(text) ? 429 : res.status, `Workers AI 요청 실패 ${res.status}: ${text.slice(0, 240)}`);
+  }
+  const body = await res.json() as { choices?: { message?: { content?: string }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  const input = body.usage?.prompt_tokens ?? 0, output = body.usage?.completion_tokens ?? 0;
+  const [pi, po] = WORKERS_AI_PRICE[model] ?? [0.5, 3];
+  workersAiStats.neurons += ((input * pi + output * po) / 1e6) / 0.000011;
+  const c = body.choices?.[0];
+  if (c?.finish_reason === 'length') throw new Error('Workers AI 응답이 잘림');
+  const value = c?.message?.content ?? '';
+  if (!value.trim()) throw new Error('Workers AI 응답이 비었어요');
+  if (req.schema) JSON.parse(value);
+  return { value, usage: { input, output, costUsd: 0 }, provider: 'workers-ai', model };
+}
+
 /** OpenAI Responses API 요청 본문 (바로 부를 때와 Batch 줄에 똑같이 쓴다) */
 export function openaiBody(model: string, req: AiRequest) {
   const userContent: unknown = req.images?.length
@@ -194,6 +244,8 @@ async function openai(env: AiEnv, req: AiRequest): Promise<AiResult> {
   return readOpenAiResponse(model, await res.json() as OpenAiResponseBody, req);
 }
 
+const useWorkersAi = (env: AiEnv) => Boolean(env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID && env.WORKERS_AI !== 'off');
+
 export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
   aiStats.attempts++;
   const why: string[] = [];
@@ -201,7 +253,7 @@ export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
     try {
       return await groq(env, req);
     } catch (e) {
-      if (!retryable(e) || (!env.GEMINI_API_KEY && !env.OPENAI_API_KEY)) throw e;
+      if (!retryable(e) || (!env.GEMINI_API_KEY && !useWorkersAi(env) && !env.OPENAI_API_KEY)) throw e;
       if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Groq: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
     }
   }
@@ -211,8 +263,19 @@ export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
       if (why.length) console.warn(`Groq 대신 Gemini 사용 (${why.join(' / ')})`);
       return r;
     } catch (e) {
-      if (!env.OPENAI_API_KEY || !(retryable(e) || !(e instanceof AiHttpError))) throw e;
+      if ((!useWorkersAi(env) && !env.OPENAI_API_KEY) || !(retryable(e) || !(e instanceof AiHttpError))) throw e;
       if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Gemini: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
+    }
+  }
+  if (useWorkersAi(env)) {
+    try {
+      const r = await workersAi(env, req);
+      if (why.length) console.warn(`Workers AI 사용 (${why.join(' / ')})`);
+      return r;
+    } catch (e) {
+      // 이미지·한도·장애·형식 깨짐이면 OpenAI 로
+      if (!env.OPENAI_API_KEY) throw e;
+      if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Workers AI: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
     }
   }
   if (env.OPENAI_API_KEY) {

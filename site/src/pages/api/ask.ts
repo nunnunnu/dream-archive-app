@@ -57,7 +57,7 @@ const ai = (env: Env): AskCall => async (o) => {
       ? (env.GROQ_RERANK_MODEL ?? 'openai/gpt-oss-120b')
       : undefined;
   // 질문 해석·리랭킹만 Groq 무료 모델, 답변(gpt-로 시작하는 모델)은 OpenAI로 바로 (평가: Groq 답변 25/39 → OpenAI 31/39)
-  const r = await callAi(primaryModel ? env : { ...env, GROQ_API_KEY: undefined, GEMINI_API_KEY: undefined }, { instructions: o.instructions, input: o.input, schema: o.schema, effort: o.effort, maxOutputTokens: 6000, primaryModel, fallbackModel: o.model.startsWith('gpt-') ? o.model : (env.OPENAI_FALLBACK_MODEL ?? 'gpt-5-mini') });
+  const r = await callAi(primaryModel ? env : { ...env, GROQ_API_KEY: undefined, GEMINI_API_KEY: undefined, WORKERS_AI: 'off' }, { instructions: o.instructions, input: o.input, schema: o.schema, effort: o.effort, maxOutputTokens: 6000, primaryModel, fallbackModel: o.model.startsWith('gpt-') ? o.model : (env.OPENAI_FALLBACK_MODEL ?? 'gpt-5-mini') });
   return { value: r.value, usage: { costUsd: r.usage.costUsd } };
 };
 
