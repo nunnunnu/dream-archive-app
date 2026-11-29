@@ -8,6 +8,7 @@ import type { APIRoute } from 'astro';
 import { askCore, type AskCall, type AskData } from '../../../../collector/lib/ask-core.ts';
 import { callAi, hasAiKey } from '../../../../collector/lib/ai-provider.ts';
 import { categoryOf, maskPersonal, questionKey, sha } from '../../lib/ask-shared';
+import { r2Vector } from '../../lib/ask-vector';
 import { askCounts, askedCount, finishAsk, logAsk, monthCostUsd, votesFor, type AskLogData } from '../../lib/ask-db';
 
 /**
@@ -132,16 +133,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const index = await loadIndex(env);
   if (!index) return json({ ok: false, error: '질문 자료를 준비 중이에요' }, 503);
   try {
-    // 의미 검색(pgvector)은 Supabase에서 옮기며 꺼 두었다 → 낱말 검색만
+    // 하이브리드: 낱말 검색 + 의미 검색(R2 벡터, lib/ask-vector.ts). 벡터가 없거나 실패하면 낱말 검색만
     let costUsd = 0;
-    const r = await askCore(question, index, ai(env), { model: env.ASK_MODEL ?? 'gpt-5-mini', history, onCost: (usd) => { costUsd += usd; } });
+    const r = await askCore(question, index, ai(env), { model: env.ASK_MODEL ?? 'gpt-5-mini', history, vector: r2Vector(env), onCost: (usd) => { costUsd += usd; } });
     const result: Result = { answer: r.answer, sources: r.sources, unverified: r.unverified, dataAt: index.generatedAt ?? null, events: r.events ?? [], notFound: Boolean(r.notFound), at };
     await Promise.all([
       finishAsk(env, id, costUsd, isPublic ? logData(question, result, costUsd) : null),
       // 그날만 재사용 (이어지는 질문·찾지 못한 답은 저장 안 함)
       history.length || result.notFound ? Promise.resolve() : answerCache()?.put(key, new Response(JSON.stringify(result), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=86400' } })),
     ]).catch(() => {});
-    return json({ ok: true, id, ...result, ...(await meta(false)), warn: warnOf(result) });
+    return json({ ok: true, id, ...result, ...(await meta(false)), warn: warnOf(result), vectorHits: r.stats.vectorHits ?? 0 });
   } catch {
     return json({ ok: false, error: '답을 만들지 못했어요. 잠시 뒤에 다시 시도해 주세요' }, 502);
   }

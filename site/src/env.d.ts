@@ -9,7 +9,7 @@ interface KV {
   list(opts: { prefix: string; limit?: number; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
 }
 /** Cloudflare R2 연결 (쓰는 것만) */
-interface R2ObjectBody { body: ReadableStream; httpMetadata?: { contentType?: string }; text(): Promise<string>; json<T = unknown>(): Promise<T> }
+interface R2ObjectBody { body: ReadableStream; httpMetadata?: { contentType?: string }; text(): Promise<string>; json<T = unknown>(): Promise<T>; arrayBuffer(): Promise<ArrayBuffer> }
 interface R2Bucket { get(key: string): Promise<R2ObjectBody | null> }
 /** Cloudflare D1 연결 (쓰는 것만) */
 interface D1Result<T = Record<string, unknown>> { results: T[]; meta?: { changes?: number } }

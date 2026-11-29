@@ -1,5 +1,8 @@
 /**
- * RAG 색인: 공지·기사·영상·일정을 조각으로 나눠 임베딩하고 Supabase rag_chunks(pgvector)에 넣는다.
+ * RAG 색인: 공지·기사·영상을 조각으로 나눠 임베딩한다 (물어보기 의미 검색).
+ *  - 벡터: R2 ask/vectors.bin (text-embedding-3-small 256차원, 조각마다 크기 1개(float32) + 1바이트씩) + ask/vectors.ids.json (순서·지문)
+ *  - 글: D1 rag_chunks (사이트는 가까운 조각 30개의 글만 읽는다)
+ *  Supabase pgvector 에서 옮김 (2026-11-29). Cloudflare Vectorize 는 무료 한도가 질문마다 "저장 벡터 수 × 차원"으로 세어져 몇 번 못 써서 안 씀.
  *   npm run rag:index [-- --dry]    (--dry: 조각 수·예상 비용만)
  * 바뀐 조각만 다시 임베딩하고(content_hash), 없어진 문서의 조각은 지운다.
  * 기사 본문은 사이트 잡음(다른 기사 목록 등)이 섞여 있어 그룹·멤버·기사 제목 낱말이 있는 문단만 넣는다.
@@ -11,15 +14,15 @@ import { Budget } from './lib/budget.ts';
 import { GROUP, GROUP_NAME_RE } from './lib/group.ts';
 import { callModel } from './lib/llm.ts';
 import { mentionedMembers } from './lib/members.ts';
+import { d1Query } from './lib/pg.ts';
+import { r2Put } from './lib/r2.ts';
 import { JsonRepo } from './lib/repo.ts';
 import { isFanMade, loadRecentVideos } from './lib/youtube.ts';
 
 const MODEL = 'text-embedding-3-small';
 const PRICE_PER_M = 0.02; // USD / 100만 토큰
 const dry = process.argv.includes('--dry');
-const url = process.env.SUPABASE_URL!.replace(/\/$/, '');
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const sb = { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }) };
+const DIMS = 256;
 const sha = (t: string) => createHash('sha1').update(t).digest('hex').slice(0, 16);
 const sq = (t: string) => t.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
 const relevant = (t: string) => GROUP_NAME_RE.test(t) || mentionedMembers(t).members.length > 0 || /엔시티|NCT/i.test(t);
@@ -116,55 +119,88 @@ for (const [url, cs] of byDoc) {
   if (!sum) continue;
   for (const c of cs) { c.content = `요약: ${sum}\n${c.content}`; c.content_hash = sha(`${c.title}\n${c.content}`); }
 }
-// 지금 들어 있는 조각 (id → content_hash)
-const have = new Map<string, string>();
-for (let from = 0; ; from += 1000) {
-  const res = await fetch(`${url}/rest/v1/rag_chunks?select=id,content_hash`, { headers: { ...sb, Range: `${from}-${from + 999}` } });
-  const rows = (await res.json()) as { id: string; content_hash: string }[];
-  for (const r of rows) have.set(r.id, r.content_hash);
-  if (rows.length < 1000) break;
+// 의미 검색에는 공지·기사·영상만 (일정은 사이트가 낱말로 따로 찾는다)
+const vecChunks = chunks.filter((c) => c.doc_type !== 'event');
+// 지난번 벡터 (R2): id → { 지문, 크기, 1바이트 벡터 }
+const prev = new Map<string, { hash: string; scale: number; q: Int8Array }>();
+{
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_API_TOKEN;
+  const get = (k: string) => fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/dream-archive-data/objects/${k}`, { headers: { authorization: `Bearer ${token}` } });
+  const idsRes = await get('ask/vectors.ids.json');
+  const binRes = idsRes.ok ? await get('ask/vectors.bin') : null;
+  if (idsRes.ok && binRes?.ok) {
+    const meta = await idsRes.json() as { dims: number; ids: string[]; hashes: string[] };
+    const buf = new Uint8Array(await binRes.arrayBuffer());
+    if (meta.dims === DIMS && buf.byteLength === meta.ids.length * (4 + DIMS)) {
+      const scales = new Float32Array(buf.slice(0, meta.ids.length * 4).buffer);
+      meta.ids.forEach((id, i) => prev.set(id, { hash: meta.hashes[i], scale: scales[i], q: new Int8Array(buf.buffer, meta.ids.length * 4 + i * DIMS, DIMS).slice() }));
+    }
+  }
 }
-const todo = chunks.filter((c) => have.get(c.id) !== c.content_hash);
-const ids = new Set(chunks.map((c) => c.id));
-const stale = [...have.keys()].filter((id) => !ids.has(id));
+const todo = vecChunks.filter((c) => prev.get(c.id)?.hash !== c.content_hash);
+const ids = new Set(vecChunks.map((c) => c.id));
+const stale = [...prev.keys()].filter((id) => !ids.has(id));
 const estTokens = todo.reduce((s, c) => s + Math.ceil((c.title.length + c.content.length) / 1.3), 0);
 const byType = (l: Chunk[]) => Object.entries(l.reduce<Record<string, number>>((m, c) => ({ ...m, [c.doc_type]: (m[c.doc_type] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(' · ');
-console.log(`조각 ${chunks.length}개 (${byType(chunks)}) · 새로·바뀜 ${todo.length}개 · 지울 것 ${stale.length}개 · 예상 약 ${Math.round(estTokens / 1000)}천 토큰 ≈ ${Math.round((estTokens / 1e6) * PRICE_PER_M * 1400 * 10) / 10}원`);
+console.log(`조각 ${vecChunks.length}개 (${byType(vecChunks)}) · 새로·바뀜 ${todo.length}개 · 지울 것 ${stale.length}개 · 예상 약 ${Math.round(estTokens / 1000)}천 토큰 ≈ ${Math.round((estTokens / 1e6) * PRICE_PER_M * 1400 * 10) / 10}원`);
 if (dry) process.exit(0);
 
+/** 단위 벡터 → 크기 하나 + 1바이트씩 (내적 순서는 거의 그대로) */
+const quantize = (v: number[]) => {
+  const max = v.reduce((m, x) => Math.max(m, Math.abs(x)), 0) || 1;
+  return { scale: max / 127, q: Int8Array.from(v, (x) => Math.round((x / max) * 127)) };
+};
 const budget = await new Budget(repo, new Date()).load();
 let tokens = 0;
+const fresh = new Map<string, { scale: number; q: Int8Array }>();
 // 중간에 실패해도 쓴 만큼은 비용 기록에 남긴다
 try {
-for (let i = 0; i < todo.length; i += 100) {
-  const batch = todo.slice(i, i + 100);
-  const res = await fetch('https://api.openai.com/v1/embeddings', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, input: batch.map((c) => clean(`${c.title}\n${c.content}`)) }),
-  });
-  if (!res.ok) {
-    const text = (await res.text()).slice(0, 200);
-    // 잔액 없음·한도 초과는 실행을 실패시키지 않는다: 남은 조각은 다음 실행에 (이미 넣은 것은 그대로)
-    if (res.status === 429) { console.log(`\n임베딩 건너뜀 (429, 남은 ${todo.length - i}개는 다음 실행에): ${text.replace(/\s+/g, ' ').slice(0, 120)}`); break; }
-    throw new Error(`임베딩 실패 ${res.status}: ${text}`);
+  for (let i = 0; i < todo.length; i += 100) {
+    if (!budget.canSpend()) { console.log('\n임베딩 상한 도달: 남은 조각은 다음 실행에'); break; }
+    const batch = todo.slice(i, i + 100);
+    const res = await fetch('https://api.openai.com/v1/embeddings', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, dimensions: DIMS, input: batch.map((c) => clean(`${c.title}\n${c.content}`)) }),
+    });
+    if (!res.ok) {
+      const text = (await res.text()).slice(0, 200);
+      // 잔액 없음·한도 초과는 실행을 실패시키지 않는다: 남은 조각은 다음 실행에 (이미 만든 것은 저장)
+      if (res.status === 429) { console.log(`\n임베딩 건너뜀 (429, 남은 ${todo.length - i}개는 다음 실행에): ${text.replace(/\s+/g, ' ').slice(0, 120)}`); break; }
+      throw new Error(`임베딩 실패 ${res.status}: ${text}`);
+    }
+    const out = (await res.json()) as { data: { embedding: number[] }[]; usage: { total_tokens: number } };
+    tokens += out.usage.total_tokens;
+    batch.forEach((c, j) => fresh.set(c.id, quantize(out.data[j].embedding)));
+    process.stdout.write(`\r임베딩 ${Math.min(i + 100, todo.length)}/${todo.length}`);
   }
-  const out = (await res.json()) as { data: { embedding: number[] }[]; usage: { total_tokens: number } };
-  tokens += out.usage.total_tokens;
-  const rows = batch.map((c, j) => ({ ...c, embedding: `[${out.data[j].embedding.join(',')}]`, updated_at: new Date().toISOString() }));
-  // 벡터 색인(HNSW)이 있는 테이블이라 한 번에 많이 넣으면 DB 시간 초과(57014) → 20개씩
-  for (let k = 0; k < rows.length; k += 20) {
-    const up = await fetch(`${url}/rest/v1/rag_chunks`, { method: 'POST', headers: { ...sb, 'content-type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.slice(k, k + 20)) });
-    if (!up.ok) throw new Error(`넣기 실패 ${up.status}: ${(await up.text()).slice(0, 200)}`);
-  }
-  process.stdout.write(`\r임베딩 ${Math.min(i + 100, todo.length)}/${todo.length}`);
-}
 } finally {
   budget.record((tokens / 1e6) * PRICE_PER_M);
   await budget.save();
 }
-for (let i = 0; i < stale.length; i += 100) {
-  await fetch(`${url}/rest/v1/rag_chunks?id=in.(${stale.slice(i, i + 100).join(',')})`, { method: 'DELETE', headers: sb });
+// 글은 D1 에 (새로·바뀐 것만), 없어진 조각은 지운다
+const now = new Date().toISOString();
+const done = todo.filter((c) => fresh.has(c.id));
+for (let i = 0; i < done.length; i += 12) {
+  const b = done.slice(i, i + 12);
+  await d1Query(`INSERT INTO rag_chunks (id, doc_type, doc_url, title, published_at, content, content_hash, updated_at) VALUES ${b.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
+    ON CONFLICT(id) DO UPDATE SET doc_type = excluded.doc_type, doc_url = excluded.doc_url, title = excluded.title, published_at = excluded.published_at, content = excluded.content, content_hash = excluded.content_hash, updated_at = excluded.updated_at`,
+  b.flatMap((c) => [c.id, c.doc_type, c.doc_url, c.title, c.published_at, c.content, c.content_hash, now]));
+}
+for (let i = 0; i < stale.length; i += 90) await d1Query(`DELETE FROM rag_chunks WHERE id IN (${stale.slice(i, i + 90).map(() => '?').join(', ')})`, stale.slice(i, i + 90));
+// 벡터 파일 다시 쓰기: 이번에 만든 것 + 지난번 것(지문 같은 것). 벡터가 없는 조각(임베딩 못 한 것)은 빼고 다음 실행에
+const order = vecChunks.filter((c) => fresh.has(c.id) || prev.get(c.id)?.hash === c.content_hash);
+const bin = new Uint8Array(order.length * (4 + DIMS));
+const scales = new Float32Array(order.length);
+order.forEach((c, i) => {
+  const v = fresh.get(c.id) ?? prev.get(c.id)!;
+  scales[i] = v.scale;
+  bin.set(new Uint8Array(v.q.buffer, v.q.byteOffset, DIMS), order.length * 4 + i * DIMS);
+});
+bin.set(new Uint8Array(scales.buffer), 0);
+if (fresh.size || stale.length || order.length !== prev.size) {
+  await r2Put('ask/vectors.bin', Buffer.from(bin), 'application/octet-stream');
+  await r2Put('ask/vectors.ids.json', JSON.stringify({ dims: DIMS, ver: sha(order.map((c) => c.content_hash).join('')), ids: order.map((c) => c.id), hashes: order.map((c) => c.content_hash) }), 'application/json');
 }
 const cost = (tokens / 1e6) * PRICE_PER_M;
-console.log(`\n완료: ${todo.length}개 임베딩 (${tokens} 토큰, 약 ${Math.round(cost * 1400 * 10) / 10}원), ${stale.length}개 지움`);
+console.log(`\n완료: ${fresh.size}개 임베딩 (${tokens} 토큰, 약 ${Math.round(cost * 1400 * 10) / 10}원), ${stale.length}개 지움, 벡터 ${order.length}개 (${(bin.byteLength / 1e6).toFixed(1)}MB)`);

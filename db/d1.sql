@@ -148,3 +148,16 @@ create table if not exists kv_store (
   expires_at  text,
   updated_at  text not null
 );
+
+-- 물어보기 의미 검색 조각 (Supabase pgvector 에서 옮김, 2026-11-29). 벡터는 R2 ask/vectors.bin(256차원, 1바이트씩), 여기엔 글만
+-- collector/rag-index.ts 가 바뀐 조각만 넣고 없어진 조각은 지운다. 사이트는 가까운 조각 30개의 글만 읽는다
+create table if not exists rag_chunks (
+  id            text primary key,
+  doc_type      text not null,
+  doc_url       text not null,
+  title         text not null,
+  published_at  text,
+  content       text not null,
+  content_hash  text not null,
+  updated_at    text not null
+);

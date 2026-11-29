@@ -122,9 +122,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run publish:site
 
-      # 질문 의미 검색 색인: Supabase(pgvector)에 있었는데 Cloudflare로 옮기며 잠시 끔 (물어보기는 낱말 검색으로 답함)
+      # 질문 의미 검색 색인: 바뀐 조각만 임베딩(보통 몇 원 이하) → 벡터는 R2 ask/vectors.bin, 글은 D1 rag_chunks
       - name: RAG 색인
-        if: false
+        if: steps.collect.outcome == 'success' && steps.collect.outputs.mode != 'fast' && steps.collect.outputs.mode != 'links' && steps.collect.outputs.mode != 'publish'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_MODEL: qwen/qwen3.8-27b
