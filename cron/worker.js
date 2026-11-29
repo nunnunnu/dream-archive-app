@@ -79,6 +79,9 @@ export function needsPendingReport(cron, scheduledTime) {
 
 export default {
   async scheduled(event, env) {
+    // 잠깐 멈춤: PAUSE_UNTIL(wrangler.toml, UTC ISO) 전에는 아무것도 부르지 않는다 (D1 무료 쓰기 한도 초과로 저장이 막힌 동안 등). 그 시각이 지나면 저절로 다시 돈다
+    const pauseUntil = Date.parse(env.PAUSE_UNTIL ?? '');
+    if (pauseUntil && event.scheduledTime < pauseUntil) return;
     const store = env.STORE ?? d1Store(env.DB);
     // 공개 직후 영상 링크 찾기: 찾을 시각이 됐으면 (보낸 시각은 따로 적어서 두 번 띄우지 않음, 2시간 지난 기록은 지움)
     if (event.cron !== '50 */3 * * *') {

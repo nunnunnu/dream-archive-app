@@ -74,11 +74,12 @@ export async function geminiSlot(now = () => Date.now(), sleep = (ms: number) =>
   }
 }
 
-// Workers AI: 무료는 하루 1만 뉴런(UTC 0시 초기화, $0.011 = 1천 뉴런). glm-4.7-flash 생각 끄면 한 번에 15~30뉴런.
-// 실행은 하루 50번쯤이라 실행 한 번에 300뉴런까지만 (넘으면 이번 실행은 건너뜀). 한도 오류가 오면 다음 UTC 0시까지 건너뛴다
+// Workers AI: 무료는 하루 1만 뉴런(UTC 0시 초기화). glm-4.7-flash 생각 끄면 한 번에 실제 약 33뉴런
+// (2026-11-29 측정: 7번 233뉴런. 가격표로 어림한 값의 약 2배라 어림에 2를 곱한다).
+// 수집은 하루 66번쯤이라 실행 한 번에 150뉴런(4~5번)까지만 → 하루 최대 약 1만. 한도 오류가 오면 다음 UTC 0시까지 건너뛴다
 const WORKERS_AI_MODEL = '@cf/zai-org/glm-4.7-flash';
 const WORKERS_AI_PRICE: Record<string, [number, number]> = { '@cf/zai-org/glm-4.7-flash': [0.0605, 0.4] };
-const WORKERS_AI_RUN_NEURONS = 300;
+const WORKERS_AI_RUN_NEURONS = 150;
 export const workersAiStats = { neurons: 0 };
 let workersAiOutUntil = 0;
 const nextUtcMidnight = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };
@@ -194,7 +195,7 @@ async function workersAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
   const body = await res.json() as { choices?: { message?: { content?: string }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   const input = body.usage?.prompt_tokens ?? 0, output = body.usage?.completion_tokens ?? 0;
   const [pi, po] = WORKERS_AI_PRICE[model] ?? [0.5, 3];
-  workersAiStats.neurons += ((input * pi + output * po) / 1e6) / 0.000011;
+  workersAiStats.neurons += 2 * ((input * pi + output * po) / 1e6) / 0.000011;
   const c = body.choices?.[0];
   if (c?.finish_reason === 'length') throw new Error('Workers AI 응답이 잘림');
   const value = c?.message?.content ?? '';

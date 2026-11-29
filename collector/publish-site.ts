@@ -27,6 +27,7 @@ const PUBLIC_DIR = join(ROOT, 'data', 'public');
 // 사이트가 쓰는 파일만 (확인 대기·추측 목록 등 내부용은 올리지 않는다)
 const INCLUDE = /^(events|feed|tags|meta|site|eras|series|discography|members)\.json$|^(eras|series|events|fanchant)\/[^/]+\.json$|^calendar\/.+\.ics$/;
 
+import { stableForHash } from './lib/stableHash.ts';
 const sha = (b: Buffer | string) => createHash('sha1').update(b).digest('hex').slice(0, 12);
 const typeOf = (p: string) => (p.endsWith('.ics') ? 'text/calendar; charset=utf-8' : 'application/json; charset=utf-8');
 
@@ -57,7 +58,9 @@ for (const rel of walk(PUBLIC_DIR).filter((p) => INCLUDE.test(p)).sort()) {
   const slash = rel.lastIndexOf('/');
   const base = rel.slice(slash + 1, dot);
   const name = /^[\w.-]+$/.test(base) ? base : `n${sha(base)}`;
-  const hashed = `${rel.slice(0, slash + 1)}${name}.${sha(body)}${rel.slice(dot)}`;
+  // 내용 지문은 "만든 시각"(JSON generatedAt, 달력 DTSTAMP)을 빼고 계산한다: 시각만 다른 파일을 실행마다 다시 올리지 않게
+  // (달별 일정·달력 184개를 하루 66번 다시 올려 R2 쓰기가 한 달 36만 번 가까이 됐다). 내용이 같으면 예전 파일을 그대로 쓴다
+  const hashed = `${rel.slice(0, slash + 1)}${name}.${sha(stableForHash(rel, body))}${rel.slice(dot)}`;
   files[rel] = hashed;
   if (prev?.files[rel] !== hashed) todo.push({ hashed, body, type: typeOf(rel) });
 }
