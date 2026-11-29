@@ -1,6 +1,6 @@
 /**
  * 제보 받기 (Astro API, Cloudflare에서 실행): POST /api/report
- * 받은 제보는 Supabase reports 테이블에 저장한다 (KV는 무료 쓰기 한도가 하루 1,000번이라 옮김). 공식 원문 대조를 통과한 추가·보완 제보는 수집기가 자동 승인하고,
+ * 받은 제보는 Cloudflare D1 reports 표에 저장한다 (KV는 쓰기 한도, Supabase는 전송량 한도로 막혀서 옮김). 공식 원문 대조를 통과한 추가·보완 제보는 수집기가 자동 승인하고,
  * 그 밖의 제보와 삭제 요청은 운영자가 확인한다. 삭제 요청은 일정 또는 소식(target: 'news', newsUrl).
  * 개인정보는 받지 않는다.
  *  - 한 건: { type, title, ... } → 같은 IP(해시)에서 1분에 5건까지
@@ -8,7 +8,7 @@
  *    답은 { ok, saved, results: [{ ok, id } | { ok: false, error }] } (보낸 순서대로)
  */
 import type { APIRoute } from 'astro';
-import { db, dbReady, reportToRow, type DbEnv } from '../../lib/reports-db';
+import { countRecentByIp, dbReady, insertReports, type DbEnv } from '../../lib/reports-db';
 interface Env extends DbEnv { REPORT_BULK_TOKEN?: string }
 
 const TYPES = ['add', 'delete', 'fix', 'news'] as const;
@@ -90,7 +90,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (typeof report === 'string') { results.push({ ok: false, error: report }); continue; }
     const id = newId() + (bulk ? i.toString(36) : '');
     // 같은 묶음 안에서도 순서가 지켜지도록 1ms씩 늦춘다
-    rows.push({ ...reportToRow({ id, ...report, status: 'pending', createdAt: new Date(now + i).toISOString() }), ...(bulk ? {} : { ip_hash: ip }) });
+    rows.push({ id, ...report, status: 'pending', createdAt: new Date(now + i).toISOString() });
     results.push({ ok: true, id });
   }
   if (!bulk && !rows.length) return json(results[0], 400);
@@ -99,10 +99,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!bulk) {
       // 너무 잦은 제보 막기: 같은 IP에서 1분에 5건까지 (IP는 해시로만 저장)
       const since = new Date(now - 60_000).toISOString();
-      const recent = await db(env, `reports?select=id&ip_hash=eq.${ip}&created_at=gte.${encodeURIComponent(since)}`, { prefer: 'count=exact' });
-      if (Number(recent.headers.get('content-range')?.split('/')[1] ?? 0) >= 5) return json({ ok: false, error: '잠시 후 다시 보내 주세요' }, 429);
+      if ((await countRecentByIp(env, ip, since)) >= 5) return json({ ok: false, error: '잠시 후 다시 보내 주세요' }, 429);
     }
-    if (rows.length) await db(env, 'reports', { method: 'POST', body: JSON.stringify(rows), prefer: 'return=minimal' });
+    if (rows.length) await insertReports(env, rows, bulk ? {} : { ip_hash: ip });
   } catch (err) {
     console.error('제보 저장 실패', (err as Error).message);
     return json({ ok: false, error: '지금은 제보를 저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요' }, 503);

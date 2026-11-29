@@ -6,6 +6,8 @@ workers_dev = false
 [triggers]
 crons = ["*/5 * * * *", "50 */3 * * *"]
 
-# 상태는 Supabase(app_state·reports). 비밀 키는 wrangler secret SUPABASE_SERVICE_ROLE_KEY
-[vars]
-SUPABASE_URL = "https://ejexnrkwktkukpilkbaf.supabase.co"
+# 상태는 D1(app_state·reports)
+[[d1_databases]]
+binding = "DB"
+database_name = "dream-archive"
+database_id = "dc56f9fb-ec48-49cf-a190-4a1da5e5b651"

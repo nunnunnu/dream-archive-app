@@ -4,7 +4,7 @@
 #  - 15·45분: 새 제보가 있을 때만 빠른 실행
 #  - 수집 데이터는 Supabase(사이트용 공개 버킷)·KV(질문 자료)로 올려서 배포 없이 반영
 #  - 코드를 main에 올리면: 수집 없이 사이트만 다시 배포
-# 수집 상태(원문 포함)는 레포가 아니라 Supabase Postgres에 둔다 (STORE=pg, db/state.sql).
+# 수집 상태(원문 포함)는 레포가 아니라 Cloudflare D1에 둔다 (STORE=d1, db/d1.sql). 사이트 데이터·물어보기 자료는 R2(dream-archive-data).
 # 같은 작업이 겹치면 덮어쓰기가 생기므로 앞 실행이 끝날 때까지 기다린다.
 name: collect
 
@@ -34,12 +34,13 @@ permissions:
 env:
   # 실행 종류: Cloudflare 예약 작업이 보낸 mode, 없으면 GitHub 예약은 full
   MODE: ${{ inputs.mode || (github.event_name == 'push' && 'site') || 'full' }}
-  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  # D1(수집 상태)·R2(사이트 데이터)·KV 를 Cloudflare API 로 쓴다
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   # DB 로컬 캐시(.cache/db) 암호화 키: 원문·제보가 들어 있어 공개 레포 캐시에 그대로 두지 않는다
   STATE_KEY: ${{ secrets.STATE_KEY }}
   # 수집 상태는 Supabase Postgres (db/state.sql·state2.sql). 파일 묶음(tgz)을 내려받고 올리지 않는다
-  STORE: pg
+  STORE: d1
 
 jobs:
   collect:
@@ -122,9 +123,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run publish:site
 
-      # 질문 의미 검색 색인 (바뀐 조각만 임베딩, 보통 몇 원 이하)
+      # 질문 의미 검색 색인: Supabase(pgvector)에 있었는데 Cloudflare로 옮기며 잠시 끔 (물어보기는 낱말 검색으로 답함)
       - name: RAG 색인
-        if: steps.collect.outcome == 'success' && steps.collect.outputs.mode != 'fast' && steps.collect.outputs.mode != 'links' && steps.collect.outputs.mode != 'publish'
+        if: false
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_MODEL: qwen/qwen3.8-27b

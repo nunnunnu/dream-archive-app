@@ -1,9 +1,11 @@
-// 사이트 데이터는 수집기가 Supabase 공개 버킷(site-data)에 올린다 (npm run publish:site).
-// 요청이 오면 manifest.json(짧게 캐시)으로 최신 파일 이름(내용 지문)을 찾고, 그 파일은 오래 캐시해서 읽는다.
-// → 수집만 하면 배포 없이 사이트에 반영된다.
+// 사이트 데이터는 수집기가 Cloudflare R2 버킷(dream-archive-data)의 site/ 에 올린다 (npm run publish:site).
+// 사이트는 R2 연결(DATA)로 바로 읽는다: manifest.json(30초 기억)으로 최신 파일 이름(내용 지문)을 찾고, 그 파일은 바뀌지 않으니 오래 캐시한다.
+// R2 연결이 없으면 예전처럼 SITE_DATA_URL 주소에서 읽는다. → 수집만 하면 배포 없이 사이트에 반영된다.
 interface Manifest { version: string; updatedAt: string; files: Record<string, string> }
 import { applyToFile, EDITS_KEY, isEditablePath, type Edit, type EditsDoc } from './edits';
-type Locals = { runtime?: { env?: { SITE_DATA_URL?: string; REPORTS?: KV } } };
+type Locals = { runtime?: { env?: { SITE_DATA_URL?: string; REPORTS?: KV; DATA?: R2Bucket } } };
+const SITE_PREFIX = 'site/';
+const edge = () => (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
 const cfFetch = (url: string, cacheTtl: number) => fetch(url, { cf: { cacheTtl, cacheEverything: true } } as RequestInit);
 
 let manifestCache: { at: number; base: string; value: Manifest } | null = null;
@@ -16,6 +18,15 @@ export function dataBase(locals: Locals): string {
 }
 
 export async function manifest(locals: Locals): Promise<Manifest> {
+  const r2 = locals.runtime?.env?.DATA;
+  if (r2) {
+    if (manifestCache && manifestCache.base === 'r2' && Date.now() - manifestCache.at < 30_000) return manifestCache.value;
+    const obj = await r2.get(`${SITE_PREFIX}manifest.json`);
+    if (!obj) throw new Error('데이터 목록을 읽지 못했어요 (R2 site/manifest.json 없음)');
+    const value = (await obj.json()) as Manifest;
+    manifestCache = { at: Date.now(), base: 'r2', value };
+    return value;
+  }
   const base = dataBase(locals);
   if (manifestCache && manifestCache.base === base && Date.now() - manifestCache.at < 30_000) return manifestCache.value;
   const res = await cfFetch(`${base}/manifest.json`, 30);
@@ -30,6 +41,18 @@ export async function fetchPublic(locals: Locals, path: string): Promise<Respons
   const m = await manifest(locals);
   const hashed = m.files[path.normalize('NFC')];
   if (!hashed) return null;
+  const r2 = locals.runtime?.env?.DATA;
+  if (r2) {
+    // 지문 이름 파일은 바뀌지 않는다 → Cloudflare 캐시에 두고 R2 읽기를 줄인다
+    const key = `https://site-data.cache/${hashed}`;
+    const hit = await edge()?.match(key).catch(() => undefined);
+    if (hit) return hit;
+    const obj = await r2.get(`${SITE_PREFIX}${hashed}`);
+    if (!obj) return null;
+    const res = new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType ?? 'application/json; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' } });
+    await edge()?.put(key, res.clone()).catch(() => {});
+    return res;
+  }
   const res = await cfFetch(`${dataBase(locals)}/${hashed}`, 31536000);
   return res.ok ? res : null;
 }

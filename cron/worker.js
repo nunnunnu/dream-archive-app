@@ -2,43 +2,36 @@
  * 드림아카이브 수집 시계: GitHub 자체 예약은 제때 안 돌아서(몇 시간씩 빠짐) Cloudflare 예약 작업이 직접 실행을 요청한다.
  *   매시 정각 → full (기사·유튜브·빈칸 채우기·RAG 색인)
  *   30분 → fast (위버스 공지, 사이트 제보)
- *   15·45분 → 지난번 확인 뒤 새 제보·어드민 결정이 있을 때만 fast (Supabase reports 를 바로 본다)
+ *   15·45분 → 지난번 확인 뒤 새 제보·어드민 결정이 있을 때만 fast (D1 reports 를 바로 본다)
  *   3시간마다 50분 → backfill (과거 기사 채우기, 다 채우면 금방 끝남)
  *   새벽(한국 시간 2~7시) → 2시간에 한 번 정각 full만 (2·4·6시). 30분 fast·15·45분 제보 실행은 쉬고, 제보 신호는 7시 뒤로 미룬다
  *     (자정 티저 때문에 0~2시는 평소대로. 링크 찾기·backfill은 시각이 정해진 일이라 그대로)
  *   매일 한국 5:30 → batch (일주일 넘은 기사 OpenAI 배치: 어제 결과 반영 + 새로 보내기)
  *   5분마다 → 공개 직후 영상 링크 찾기 시각(app_state 'wake/links', 수집기가 올림)이 됐으면 links
- * 상태는 Supabase(app_state·reports)에 둔다 (예전 Cloudflare KV는 무료 쓰기 한도가 하루 1,000번이라 뗐다)
- * 비밀값: GH_DISPATCH_TOKEN (dream-archive-app 저장소 Actions: Read and write 만 있는 토큰), SUPABASE_SERVICE_ROLE_KEY. 설정값: SUPABASE_URL
+ * 상태는 D1(app_state·reports, 연결 이름 DB)에 둔다 (KV는 쓰기 한도, Supabase는 전송량 한도로 막혀서 옮김)
+ * 비밀값: GH_DISPATCH_TOKEN (dream-archive-app 저장소 Actions: Read and write 만 있는 토큰)
  */
 const REPO = 'nunnunnu/dream-archive-app';
 
-/** Supabase REST: app_state 읽기·쓰기, 새 제보 확인 */
-export function supabaseStore(env) {
-  const base = `${(env.SUPABASE_URL ?? '').replace(/\/$/, '')}/rest/v1`;
-  const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, 'content-type': 'application/json' };
+/** D1(연결 이름 DB): app_state 읽기·쓰기, 새 제보 확인 */
+export function d1Store(db) {
   return {
     async get(key) {
-      const res = await fetch(`${base}/app_state?select=value&key=eq.${encodeURIComponent(key)}`, { headers });
-      if (!res.ok) throw new Error(`app_state 읽기 실패 ${res.status}`);
-      return (await res.json())[0]?.value ?? null;
+      const row = await db.prepare('SELECT value FROM app_state WHERE key = ?').bind(key).first();
+      return row ? JSON.parse(row.value) : null;
     },
     async put(key, value) {
-      const res = await fetch(`${base}/app_state?on_conflict=key`, {
-        method: 'POST', headers: { ...headers, prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]),
-      });
-      if (!res.ok) throw new Error(`app_state 쓰기 실패 ${res.status}`);
+      await db.prepare('INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+        .bind(key, JSON.stringify(value), new Date().toISOString()).run();
     },
     /** since 뒤에 들어온 제보나 어드민 결정이 있는지 */
     async newReports(since) {
-      const t = encodeURIComponent(since);
-      const res = await fetch(`${base}/reports?select=id&or=(created_at.gt.${t},decision->>at.gt.${t})&limit=1`, { headers });
-      if (!res.ok) throw new Error(`제보 확인 실패 ${res.status}`);
-      return (await res.json()).length > 0;
+      const row = await db.prepare("SELECT 1 AS x FROM reports WHERE created_at > ? OR json_extract(decision, '$.at') > ? LIMIT 1").bind(since, since).first();
+      return Boolean(row);
     },
   };
 }
+
 
 const kstHour = (scheduledTime) => (new Date(scheduledTime).getUTCHours() + 9) % 24;
 /** 새벽 쉬는 시간: 한국 시간 2시부터 7시 전까지 */
@@ -86,7 +79,7 @@ export function needsPendingReport(cron, scheduledTime) {
 
 export default {
   async scheduled(event, env) {
-    const store = env.STORE ?? supabaseStore(env);
+    const store = env.STORE ?? d1Store(env.DB);
     // 공개 직후 영상 링크 찾기: 찾을 시각이 됐으면 (보낸 시각은 따로 적어서 두 번 띄우지 않음, 2시간 지난 기록은 지움)
     if (event.cron !== '50 */3 * * *') {
       const wake = await store.get('wake/links').catch(() => null);

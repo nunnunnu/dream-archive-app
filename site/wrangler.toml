@@ -9,11 +9,18 @@ compatibility_flags = ["nodejs_compat"]
 binding = "REPORTS"
 id = "4225a7e3871048e8999155e3d16010e1"
 
+# 사이트 데이터(site/)·물어보기 자료(ask/): 수집기가 npm run publish:site 로 올림. 공개 주소 없이 사이트 서버만 읽는다
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "dream-archive-data"
+
+# 제보·수집 상태 (db/d1.sql)
+[[d1_databases]]
+binding = "DB"
+database_name = "dream-archive"
+database_id = "dc56f9fb-ec48-49cf-a190-4a1da5e5b651"
+
 [vars]
-# 질문 의미 검색(pgvector)용. 비밀 키는 pages secret SUPABASE_SERVICE_ROLE_KEY
-SUPABASE_URL = "https://ejexnrkwktkukpilkbaf.supabase.co"
-# 사이트 데이터 (수집기가 npm run publish:site 로 올림). 공개 주소라 비밀값 아님
-SITE_DATA_URL = "https://ejexnrkwktkukpilkbaf.supabase.co/storage/v1/object/public/site-data"
 GROQ_MODEL = "qwen/qwen3.8-27b"
 GROQ_SMALL_MODEL = "openai/gpt-oss-20b"
 GROQ_RERANK_MODEL = "openai/gpt-oss-120b"

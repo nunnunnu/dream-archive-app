@@ -8,6 +8,13 @@ interface KV {
   delete(key: string): Promise<void>;
   list(opts: { prefix: string; limit?: number; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
 }
+/** Cloudflare R2 연결 (쓰는 것만) */
+interface R2ObjectBody { body: ReadableStream; httpMetadata?: { contentType?: string }; text(): Promise<string>; json<T = unknown>(): Promise<T> }
+interface R2Bucket { get(key: string): Promise<R2ObjectBody | null> }
+/** Cloudflare D1 연결 (쓰는 것만) */
+interface D1Result<T = Record<string, unknown>> { results: T[]; meta?: { changes?: number } }
+interface D1PreparedStatement { bind(...values: unknown[]): D1PreparedStatement; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<D1Result> }
+interface D1Database { prepare(sql: string): D1PreparedStatement; batch(statements: D1PreparedStatement[]): Promise<D1Result[]> }
 interface Env {
   SITE_DATA_URL?: string;
   GROQ_API_KEY?: string;
@@ -20,8 +27,10 @@ interface Env {
   ASK_DAILY_LIMIT?: string;
   ASK_ALLOW_NO_KV?: string;
   REPORTS?: KV;
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
+  /** 사이트 데이터·물어보기 자료 (R2 dream-archive-data) */
+  DATA?: R2Bucket;
+  /** 제보·수집 상태 (D1 dream-archive) */
+  DB?: D1Database;
   /** 여러 건 제보(Grok 등) 토큰. Pages secret */
   REPORT_BULK_TOKEN?: string;
   /** 어드민 로그인(Cloudflare Access): 팀 도메인(예: xxx.cloudflareaccess.com)과 앱 AUD 태그. 비밀값 아님 */
