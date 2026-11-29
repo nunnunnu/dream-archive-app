@@ -207,6 +207,8 @@ export function findActivities(events: PublicEvent[], extraKeys: string[], artic
       : isDrama ? '드라마'
       : /팝업|pop[\s-]?up/i.test(text) ? '팝업'
       : list.some((e) => e.kind === '발매') && /정규|미니|싱글|앨범|album|발매/i.test(text) ? '컴백'
+      // 음악방송(MC 등)은 예능이 아니라 활동 (2018~2019 제노 MTV 더쇼 MC)
+      : /더\s?쇼|THE\s?SHOW|뮤직뱅크|음악중심|인기가요|엠카운트다운|M\s?COUNTDOWN|쇼\s?챔피언|SHOW\s?CHAMPION|music\s?bank|inkigayo/i.test(text) ? '활동'
       : list.every((e) => e.kind === '방송' || e.kind === '발매') ? '예능'
       // 방송 위주(방송·발매 3/4 이상, 방송 2번 이상)인데 출연 소식("지성 출연", 기타)이 한두 개 섞인 경우도 예능 (2026 왕자와 거지).
       // 일주일 안에 끝난 것은 예능이면 아카이브에서 빠지므로(eras.ts) 활동으로 둔다

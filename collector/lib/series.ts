@@ -23,7 +23,7 @@ import { ROOT } from './store.ts';
 import { seriesName } from './tags.ts';
 import type { Video } from './youtube.ts';
 
-export interface SeriesVideo { id: string; title: string; url: string; thumb: string; date: string; ep: number | null; members: string[] }
+export interface SeriesVideo { id: string; title: string; url: string; thumb: string; date: string; ep: number | null; members: string[]; /** 세로 쇼츠 (사이트는 세로 카드로) */ short?: true }
 interface SeriesEpisode { date: string; time: string | null; title: string; step: string; members: string[]; url?: string; thumb?: string }
 export interface SeriesPage {
   id: string;
@@ -79,8 +79,18 @@ const sq = (t: string) => t.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '').to
 const slug = (t: string) => sq(t).replace(/[^a-z0-9가-힣]/g, '').slice(0, 30) || 'series';
 const kst = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const epOf = (t: string) => Number(t.match(/\bEP\.?\s*(\d+)|#\s*(\d+)\b|page\s*#?\s*(\d+)/i)?.slice(1).find(Boolean) ?? NaN) || null;
+/** 세로 쇼츠 모양: eras.ts videoKind 와 같은 기준 (1분 이하, 또는 3분 이하 + 해시태그 제목, 길이를 모르면 해시태그가 제목 대부분) */
+export const isShortForm = (v: Pick<Video, 'title' | 'duration'>) => {
+  const tags = (v.title.match(/#\S+/g) ?? []).length;
+  return v.duration !== undefined ? v.duration <= 60 || (v.duration <= 180 && tags > 0) : tags >= 2 && v.title.replace(/#\S+/g, '').trim().length <= 25;
+};
+/** 세로 쇼츠로 확인된 영상 (verticalShorts.ts checkVertical, run.ts 가 buildSeries 전에 넣는다) */
+let verticalIds: ReadonlySet<string> = new Set();
+export const setVerticalIds = (ids: ReadonlySet<string>) => { verticalIds = ids; };
 const toVid = (v: Video): SeriesVideo => ({
-  id: v.videoId, title: v.title, url: v.url, thumb: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`, date: originalAirDate(v) ?? kst(v.publishedAt), ep: epOf(v.title), members: videoMembers(v),
+  id: v.videoId, title: v.title, url: v.url, date: originalAirDate(v) ?? kst(v.publishedAt), ep: epOf(v.title), members: videoMembers(v),
+  // 세로 쇼츠는 세로 썸네일(oar2)로
+  ...(verticalIds.has(v.videoId) ? { short: true as const, thumb: `https://i.ytimg.com/vi/${v.videoId}/oar2.jpg` } : { thumb: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg` }),
 });
 const sortVids = (list: SeriesVideo[]) => list.sort((a, b) => a.date.localeCompare(b.date) || (a.ep ?? 0) - (b.ep ?? 0));
 const range = (dates: string[]) => { const s = [...dates].sort(); return { from: s[0], to: s.at(-1)! }; };
@@ -177,6 +187,8 @@ export function isChallengeClip(url: string, title: string, channel = ''): boole
  * 다른 유튜브 채널 출연: 일정에 "유튜브 ○○"(또는 제목에 채널 이름)으로 들어오고 그 채널 영상이 근거로 붙은 것.
  * 공식 채널 영상과 고정 출연으로 따로 묶이는 회차는 뺀다. 채널 이름은 영상 근거의 채널, 없으면 제보 제목 "채널: 제목"의 앞부분.
  */
+/** 음방 무대·직캠 영상 제목 */
+export const STAGE_RE = /페이스캠|직캠|fan\s?cam|face\s?cam|@\s?(SBS|KBS|MBC|Mnet|SBS\s?MTV)\b|인기가요|뮤직뱅크|음악중심|엠카운트다운|M\s?COUNTDOWN|쇼\s?챔피언|SHOW\s?CHAMPION|music\s?bank|inkigayo|show!?\s?music\s?core/i;
 export function youtubeAppearances(events: PublicEvent[], skipEventIds: ReadonlySet<string> = new Set()) {
   const out = new Map<string, { channel: string; name: string; titles: string[]; eventIds: string[]; records: { url: string; title: string; date: string; members: string[]; image?: string }[] }>();
   for (const e of events) {
@@ -188,6 +200,8 @@ export function youtubeAppearances(events: PublicEvent[], skipEventIds: Readonly
     if (OWN.has(channel)) continue;
     // 다른 가수 채널의 챌린지 쇼츠는 채널별 외부활동이 아니라 '챌린지 모아보기'로 (challengeClips)
     if (isChallengeClip(yt.url, (yt.title ?? '').replace(/^[^:]{2,40}:\s/, ''), channel)) continue;
+    // 음방 무대·직캠(페이스캠, @SBS Inkigayo …)은 채널 출연이 아니다 (앨범 아카이브의 음방·직캠 칸으로 간다)
+    if (STAGE_RE.test(`${yt.title ?? ''} ${e.title} ${e.step}`)) continue;
     const program = e.title.replace(/^유튜브\s+/, '').trim();
     if (!/^유튜브\s/.test(e.title) && !(e.kind === '발매' && sq(e.title).includes(sq(channel)))) continue;
     const key = sq(channel);
@@ -425,7 +439,12 @@ export function buildSeries(videos: Video[], events: PublicEvent[], acts: Activi
     hints.set(`${type}|${k}`, h);
   };
   const feedRec = (f: FeedItem): Rec => ({ url: f.url, title: f.title, date: kst(f.publishedAt), members: f.members, image: f.image });
-  for (const f of feed) if (f.series && HINT_TYPE[f.series.kind]) hint(HINT_TYPE[f.series.kind], f.series.name, feedRec(f));
+  // 우리 활동(팬미팅·콘서트 등 project 태그)에 이미 묶인 소식은 매체 이름(allure 등)으로 외부활동 시리즈를 만들지 않는다 (2026-11 Lele's Show 2 현장 릴스)
+  for (const f of feed) {
+    if (!f.series || !HINT_TYPE[f.series.kind]) continue;
+    if ((f.series.kind === '외부콘텐츠' || f.series.kind === '예능') && (f.tags ?? []).some((t) => t.startsWith('project:'))) continue;
+    hint(HINT_TYPE[f.series.kind], f.series.name, feedRec(f));
+  }
   // 기간 1주 이하 외부 예능 (1주 넘으면 아래 고정 출연, 유튜브 채널 출연은 채널 카드가 맡는다)
   const appearanceEvents = new Set([...appearances.values()].flatMap((a) => a.eventIds));
   const fixedIds = new Set(fixedActs.map((a) => a.id));
@@ -500,11 +519,16 @@ export function buildSeries(videos: Video[], events: PublicEvent[], acts: Activi
     pages.push({ id, name, type, count: episodes.length, ...range(episodes.map((e) => e.date)), thumb: episodes.find((e) => e.thumb)?.thumb,
       members: [...new Set(episodes.flatMap((e) => e.members))], seasons: [], episodes });
   }
-  // 같은 이름의 채널 출연 카드가 있으면 단서도 거기에
+  // 같은 이름의 채널 출연 카드가 있으면 단서도 거기에. 이름이 달라도 같은 영상을 공유하면 같은 프로그램이다
+  // (냉부PT EP.15 를 JTBC Entertainment 채널이 올림 → 채널 카드 하나로, 이름은 프로그램 이름)
   for (const [key, h] of hints) {
     const k = key.split('|')[1];
-    const app = h.type === '외부활동' && [...appearances.values()].find((a) => sq(a.name) === k || sq(a.channel) === k);
+    const hintKeys = new Set(h.records.map((r) => sourceKey(r.url)));
+    const byName = h.type === '외부활동' ? [...appearances.values()].find((a) => sq(a.name) === k || sq(a.channel) === k) : undefined;
+    const byVideo = h.type === '외부활동' && !byName ? [...appearances.values()].find((a) => a.records.some((r) => hintKeys.has(sourceKey(r.url)))) : undefined;
+    const app = byName ?? byVideo;
     if (!app) continue;
+    if (byVideo && sq(app.name) === sq(app.channel)) app.name = h.names[0] ?? app.name;
     app.records.push(...h.records);
     hints.delete(key);
   }

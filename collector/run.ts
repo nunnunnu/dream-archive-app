@@ -21,6 +21,7 @@
  *       npm run collect -- --publish-only                          (수집·AI 없이 합치기·내보내기만)
  */
 import { addTrackMvs, attachTracklists } from './lib/tracklist.ts';
+import { checkVertical } from './lib/verticalShorts.ts';
 import { assignStories } from './lib/stories.ts';
 import { leadsWithGroup } from './lib/publish.ts';
 import { stripBroadcaster } from './lib/broadcasters.ts';
@@ -45,7 +46,7 @@ import { stabilizeEraIds } from './lib/eraIds.ts';
 import { orderSources } from './lib/sourceOrder.ts';
 import { addReleases, findActivities } from './lib/activities.ts';
 import { buildDiscography } from './lib/discography.ts';
-import { buildSeries } from './lib/series.ts';
+import { buildSeries, isShortForm, setVerticalIds } from './lib/series.ts';
 import { applyOverrides, loadOverrides, mergeOverrides, type Overrides } from './lib/overrides.ts';
 import { applyReportDecisions, closeDuplicateReports, finalizeReports, pullReports, queueReports, type Report } from './lib/reports.ts';
 import { judgeDeleteReports } from './lib/reportDelete.ts';
@@ -213,8 +214,11 @@ async function consolidateAndPublish(): Promise<{ events: PublicEvent[]; pending
   for (const era of eras) await repo.publish(`eras/${era.id}.json`, era);
   await repo.publish('eras.json', { eras: eras.map(({ official, stages, fancams, related, own, shorts, outside, timeline, schedule, ownGroups, news, guide, tracklist, ...rest }) => ({ ...rest, guideCount: guide?.length ?? 0 })) });
   // 시리즈: 자체 콘텐츠 시리즈 · 종류별 모아보기 · 고정 출연 · 반복 활동
+  // 세로 쇼츠 확인 (짧은 영상 후보만, 한 번 확인하면 저장)
+  const seriesVideos = (await loadRecentVideos(now, 130)).filter(publishableVideo);
+  setVerticalIds(await checkVertical(repo, seriesVideos.filter(isShortForm)).catch((e) => { console.warn(`세로 쇼츠 확인 실패: ${(e as Error).message}`); return new Set<string>(); }));
   const series = [
-    ...buildSeries((await loadRecentVideos(now, 130)).filter(publishableVideo), events, acts, eras, feed, hiddenNews, goneIds)
+    ...buildSeries(seriesVideos, events, acts, eras, feed, hiddenNews, goneIds)
       .map((sr) => applySeriesPage(sr, sr.id, edits)).filter((sr): sr is NonNullable<typeof sr> => Boolean(sr)),
     ...addedSeriesPages(edits) as unknown as ReturnType<typeof buildSeries>,
   ];

@@ -129,3 +129,12 @@ test('다른 가수 채널의 챌린지 쇼츠는 채널별 외부활동 대신 
   assert.ok(pages.find((p) => p.id === 'x-riize')?.episodes?.some((e) => e.url?.includes('CCCCCCCCCCC')));
   assert.ok(pages.some((p) => p.id.startsWith('x-smactist')));
 });
+
+test('음방 직캠·무대 제목은 채널 출연이 아니고, 세로 쇼츠 후보는 길이·해시태그로 고른다', async () => {
+  const { STAGE_RE, isShortForm } = await import('./series.ts');
+  assert.ok(STAGE_RE.test("[페이스캠4K] 엔시티 드림 제노 'Boogie Woogie' (NCT DREAM JENO FaceCam) @SBS Inkigayo 261122"));
+  assert.ok(STAGE_RE.test('Boogie Woogie - NCT DREAM [뮤직뱅크/Music Bank] | KBS 261113 방송'));
+  assert.ok(!STAGE_RE.test('최현석x천러 | "얘는 평생 키워야겠다😍" 【냉부PT】 EP.15'));
+  assert.equal(isShortForm({ title: 'NCT 2023 CONNECTION #JAEMIN', duration: 45 }), true); // 후보일 뿐, 세로인지는 oar2 썸네일로 확인
+  assert.equal(isShortForm({ title: 'NCT DREAM 엔시티 드림 Boogie Woogie MV', duration: 192 }), false);
+});

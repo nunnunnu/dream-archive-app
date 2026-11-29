@@ -23,10 +23,16 @@ const IDENT = /^[a-z_][a-z0-9_]*$/;
 const ident = (s: string) => { if (!IDENT.test(s)) throw new Error(`D1: 이름이 이상해요 ${s}`); return s; };
 
 /** D1 HTTP 질의 한 번 (한도·일시 오류면 잠깐 쉬고 다시) */
+let readonlyWarned = false;
 export async function d1Query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID ?? process.env.CF_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_API_TOKEN ?? process.env.CF_API_TOKEN;
   if (!account || !token) throw new Error('D1: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN 이 필요해요');
+  // 로컬 확인용 읽기만(D1_READONLY=1): 쓰기 질의는 보내지 않는다 (D1 무료 쓰기 하루 10만 행을 로컬 실행으로 쓰지 않게)
+  if (process.env.D1_READONLY === '1' && !/^\s*(SELECT|WITH|PRAGMA)\b/i.test(sql)) {
+    if (!readonlyWarned) { readonlyWarned = true; console.log('D1 읽기만(D1_READONLY=1): 쓰기는 건너뜀'); }
+    return [];
+  }
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${D1_DATABASE_ID()}/query`, {
       method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ sql, params }),

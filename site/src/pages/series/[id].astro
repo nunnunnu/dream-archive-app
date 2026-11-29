@@ -1,4 +1,10 @@
 ---
+/**
+ * 시리즈 상세. 두 가지 모양:
+ *  - 회차형(episodes: 외부활동·고정 출연·광고·화보·드라마·라디오): 종류 칩(영상·쇼츠·X·게시물) → 쇼츠 줄 → EP별 묶음 목록, 오른쪽 미리보기(휴대폰은 아래에서 올라오는 창)
+ *  - 모아보기형(seasons: 자체 콘텐츠·종류별 모아보기 등): 연도 칩 → 멤버 칩 → 달별 묶음 카드(쇼츠는 세로), 누르면 미리보기 창
+ * 미리보기는 site/src/scripts/series-preview.ts. 유튜브는 재생을 눌렀을 때만 공식 플레이어, X 는 공식 임베드(원문을 다시 싣지 않음)
+ */
 import Base from '../../layouts/Base.astro';
 import Cover from '../../components/Cover.astro';
 import { groupNameRe, loadPublic, loadSite, md, ymd, type SeriesPage } from '../../lib/data';
@@ -10,104 +16,195 @@ const found = await loadPublic<SeriesPage | null>(Astro.locals, `series/${id}.js
 if (!found) return new Response('없는 시리즈예요', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 const sr = found;
 const category = SERIES_CATEGORIES.find((c) => c.types.includes(sr.type));
-const GROUP_RE = groupNameRe(await loadSite(Astro.locals));
-const clean = (t: string) => t.replace(GROUP_RE, '').replace(/#\S+/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s|·-]+|[\s|·-]+$/g, '').trim() || t;
-// 멤버별로 보기: 이 시리즈 영상에 나오는 멤버 (영상이 많은 순)
-const memberCount = new Map<string, number>();
-for (const se of sr.seasons) for (const v of se.videos) for (const m of v.members) memberCount.set(m, (memberCount.get(m) ?? 0) + 1);
-const seriesMembers = [...memberCount.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m);
-// 회차·기록: 썸네일이 있는 것(영상·대표 이미지)은 카드로, 없는 것(인스타그램·X·기사 링크)은 아래 목록으로 따로
-const epCards = (sr.episodes ?? []).filter((e) => e.thumb);
-const epPosts = (sr.episodes ?? []).filter((e) => !e.thumb);
+const site = await loadSite(Astro.locals);
+const GROUP_RE = groupNameRe(site);
+// 해시태그를 먼저 지운다 (그룹 이름을 먼저 지우면 "#NCTDREAM"이 "#"만 남는다)
+const clean = (t: string) => t.replace(/#\S+/g, '').replace(GROUP_RE, '').replace(/\s{2,}/g, ' ').replace(/^[\s|·-]+|[\s|·-]+$/g, '').trim() || t;
+// 현재 멤버 전원이면 이름을 다 늘어놓지 않고 "단체"
+const who = (ms: string[]) => (!ms.length || (site.members.length > 0 && site.members.every((m) => ms.includes(m.name))) ? '단체' : ms.join('·'));
+
+// ── 회차형 ──
+type Kind = 'video' | 'shorts' | 'x' | 'post';
+const KIND_LABEL: Record<Kind, string> = { video: '영상', shorts: '쇼츠', x: 'X', post: '게시물' };
 const SITE_NAMES: [RegExp, string][] = [[/instagram\.com/, '인스타그램'], [/(^|\.)(x|twitter)\.com/, 'X'], [/weverse\.io/, '위버스'], [/weibo\.com/, '웨이보'], [/tiktok\.com/, '틱톡'], [/youtu/, '유튜브'], [/bilibili\.com/, '빌리빌리'], [/naver\.com/, '네이버']];
 const siteOf = (url?: string) => {
   if (!url) return '';
   try { const host = new URL(url).hostname.replace(/^(www|m)\./, ''); return SITE_NAMES.find(([re]) => re.test(host))?.[1] ?? host; } catch { return ''; }
 };
+const ytId = (url?: string) => url?.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)?.[1];
+const kindOf = (url?: string): Kind => (!url ? 'post' : /youtube\.com\/shorts\//.test(url) ? 'shorts' : ytId(url) ? 'video' : /(^|\/\/|\.)(x|twitter)\.com\//.test(url) ? 'x' : 'post');
+const epOf = (t: string) => Number(t.match(/EP\.?\s*(\d{1,4})/i)?.[1] ?? t.match(/(\d{1,4})\s*회/)?.[1] ?? NaN);
+// 줄 제목: 회차 설명(step). "재민 출연"처럼 밋밋하면 원래 제목에서 시리즈 이름을 뗀 나머지가 한글 설명일 때만 그걸로 (아니면 step 그대로)
+const nameRe = new RegExp(sr.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+const labelOf = (step: string, title: string) => {
+  if (step && !/^(\S+\s)?(출연|방송)$/.test(step.trim())) return step;
+  const rest = title.replace(nameRe, '').replace(/['‘’"“”「」\[\]()<>]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return (rest.match(/[가-힣]/g) ?? []).length >= 4 ? rest : step || title;
+};
+const items = (sr.episodes ?? []).map((e) => {
+  const kind = kindOf(e.url);
+  const yt = ytId(e.url);
+  const title = labelOf(e.step, e.title);
+  return { ...e, kind, yt, label: clean(title), ep: epOf(`${e.step} ${e.title}`), site: siteOf(e.url), thumb: e.thumb ?? (yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : undefined) };
+}).sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? ''));
+type Item = (typeof items)[number];
+const shorts = items.filter((x) => x.kind === 'shorts');
+const rest = items.filter((x) => x.kind !== 'shorts');
+// EP 번호가 있으면 EP별로, 없으면 달별로 묶는다 (최근 먼저)
+const groupMap = new Map<string, Item[]>();
+for (const x of rest) {
+  const key = Number.isFinite(x.ep) ? `ep:${x.ep}` : `m:${x.date.slice(0, 7)}`;
+  groupMap.set(key, [...(groupMap.get(key) ?? []), x]);
+}
+const groups = [...groupMap.entries()].map(([key, list]) => {
+  const first = [...list].sort((a, b) => a.date.localeCompare(b.date))[0];
+  const members = [...new Set(list.flatMap((x) => x.members))];
+  return { key, list, latest: list[0].date, title: key.startsWith('ep:') ? `EP.${key.slice(3)} ${ymd(first.date)}` : ymd(first.date).slice(0, 7), members };
+}).sort((a, b) => b.latest.localeCompare(a.latest));
+const kindCount = (k: Kind) => items.filter((x) => x.kind === k).length;
+const kinds = (['video', 'shorts', 'x', 'post'] as Kind[]).filter((k) => kindCount(k) > 0);
+const isEpisodes = items.length > 0 && sr.seasons.length === 0;
+const pvData = (x: Item) => ({ 'data-pv': '', 'data-kind': x.kind, 'data-yt': x.yt ?? '', 'data-url': x.url ?? '', 'data-title': x.label, 'data-meta': `${ymd(x.date)}${x.time ? ` ${x.time}` : ''} · ${who(x.members)}`, 'data-site': x.site, 'data-thumb': x.thumb ?? '' });
+
+// ── 모아보기형 ──
+const allVids = sr.seasons.flatMap((s) => s.videos);
+const vertical = /쇼츠|shorts|챌린지/i.test(sr.name) || sr.id === 'channel-shorts' || sr.id === 'c-challenges' || (allVids.length > 0 && allVids.filter((v) => v.short).length / allVids.length >= 0.7);
+const yearMode = sr.seasons.length > 1 && sr.seasons.every((s) => /^\d{4}년?$/.test(s.name.trim()));
+const memberCount = new Map<string, number>();
+for (const se of sr.seasons) for (const v of se.videos) for (const m of v.members) memberCount.set(m, (memberCount.get(m) ?? 0) + 1);
+const seriesMembers = [...memberCount.entries()].sort((a, b) => b[1] - a[1]);
+const byMonth = (videos: SeriesPage['seasons'][number]['videos']) => {
+  const m = new Map<string, typeof videos>();
+  for (const v of [...videos].sort((a, b) => b.date.localeCompare(a.date))) m.set(v.date.slice(0, 7), [...(m.get(v.date.slice(0, 7)) ?? []), v]);
+  return [...m.entries()];
+};
+const totalVideos = sr.seasons.reduce((n, s) => n + s.videos.length, 0);
 ---
 <Base title={sr.name} current="series">
   <nav class="crumbs wrap" aria-label="경로"><a href="/series/">시리즈</a><span>/</span>{category && <><a href={categoryHref(category.id)}>{category.name}</a><span>/</span></>}<b>{sr.name}</b></nav>
   <section class="s-hero">
     <div class="wrap s-hero-in">
       <div>
-        <span class="sc-type">{category?.name ?? sr.type}</span>
+        <span class="sc-type">{isEpisodes ? sr.type : (category?.name ?? sr.type)}</span>
         <h1>{sr.name}</h1>
-        <p>{seriesCountLabel(sr)} · {ymd(sr.from)}{sr.from !== sr.to && ` – ${ymd(sr.to)}`}{sr.members.length ? ` · ${sr.members.join('·')}` : ''}</p>
+        {isEpisodes
+          ? <p>{ymd(sr.from)}{sr.from !== sr.to && ` – ${ymd(sr.to)}`}{sr.members.length ? ` · ${sr.members.join('·')}` : ''}{kinds.map((k) => ` · ${KIND_LABEL[k]} ${kindCount(k)}`).join('')}</p>
+          : <p>{seriesCountLabel(sr)} · {ymd(sr.from)}{sr.from !== sr.to && ` – ${ymd(sr.to)}`}{sr.members.length ? ` · ${sr.members.join('·')}` : ''}</p>}
       </div>
-      {sr.seasons.length > 1 && <nav class="season-jump">{sr.seasons.map((s, i) => <a href={`#season-${i}`}>{s.name} <span>{s.videos.length}</span></a>)}</nav>}
+      {!isEpisodes && yearMode && (
+        <nav class="year-chips" data-years aria-label="연도">
+          {sr.seasons.map((s, i) => <button type="button" aria-pressed={String(i === 0)} data-year={String(i)}>{s.name.replace('년', '')} <span>{s.videos.length}</span></button>)}
+        </nav>
+      )}
+      {!isEpisodes && !yearMode && sr.seasons.length > 1 && <nav class="season-jump">{sr.seasons.map((s, i) => <a href={`#season-${i}`}>{s.name} <span>{s.videos.length}</span></a>)}</nav>}
     </div>
   </section>
 
   <main class="wrap">
-    {seriesMembers.length > 1 && (
-      <nav class="member-filter" data-member-filter aria-label="멤버별로 보기">
-        <button type="button" class="mf-all" aria-pressed="true" data-m="">전체</button>
-        {seriesMembers.map((m) => <button type="button" aria-pressed="false" data-m={m}>{m}</button>)}
-        <span class="mf-mode" hidden>
-          <label><input type="radio" name="mf-mode" value="all" checked /> 모두 나오는 영상</label>
-          <label><input type="radio" name="mf-mode" value="any" /> 한 명이라도</label>
-        </span>
-        <span class="mf-count" aria-live="polite"></span>
-      </nav>
-    )}
-    {sr.seasons.map((s, i) => (
-      <details class="season" id={`season-${i}`} open={i === 0 || sr.seasons.length <= 3}>
-        <summary><b>{s.name}</b><span>{s.videos.length}편 · {md(s.videos[0].date)}{s.videos.length > 1 ? ` – ${md(s.videos.at(-1)!.date)}` : ''} {s.videos[0].date.slice(0, 4)}</span></summary>
-        <div class="vgrid">
-          {s.videos.map((v) => (
-            <a class="vcard" href={v.url} target="_blank" rel="noopener" data-members={v.members.join(',')}>
-              <span class="thumb"><img src={v.thumb} alt="" loading="lazy" />{v.ep && <i>EP.{v.ep}</i>}</span>
-              <b>{clean(v.title)}</b><small>{ymd(v.date)}{v.members.length ? ` · ${v.members.join('·')}` : ''}</small>
-            </a>
-          ))}
+    {isEpisodes && (
+      <>
+        {kinds.length > 1 && (
+          <nav class="kind-chips" data-kind-filter aria-label="종류">
+            <button type="button" aria-pressed="true" data-k="">전체 <span>{items.length}</span></button>
+            {kinds.map((k) => <button type="button" aria-pressed="false" data-k={k} aria-label={KIND_LABEL[k]}><i class={`ki ki-${k}`} aria-hidden="true"></i>{k !== 'x' && KIND_LABEL[k]} <span>{kindCount(k)}</span></button>)}
+          </nav>
+        )}
+        <div class="ep-layout" data-pv-root data-pv-mode="side">
+          <div class="ep-main">
+            {shorts.length > 0 && (
+              <section class="ep-shorts" data-k-section="shorts">
+                <h3>쇼츠 <span>{shorts.length}</span></h3>
+                <div class="shorts-row">
+                  {shorts.map((x) => (
+                    <button type="button" class="short-card" {...pvData(x)}>
+                      <span class="sthumb"><img src={x.thumb} alt="" loading="lazy" /><i class="ki ki-shorts" aria-hidden="true"></i></span>
+                      <b>{x.label}</b><small>{ymd(x.date)}</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {groups.map((g) => (
+              <section class="ep-group card" data-group>
+                <header>{g.title} · {who(g.members)} · <span data-group-count>{g.list.length}</span>개</header>
+                <ul>
+                  {g.list.map((x) => (
+                    <li>
+                      <button type="button" class="ep-row" {...pvData(x)}>
+                        {x.thumb
+                          ? <span class="rthumb"><img src={x.thumb} alt="" loading="lazy" /></span>
+                          : <span class={`rthumb none k-${x.kind}`}>{x.kind === 'x' ? '𝕏' : x.site.slice(0, 4)}</span>}
+                        <span class="rbody">
+                          <span class="rkind"><i class={`ki ki-${x.kind}`} aria-hidden="true"></i>{x.kind === 'post' ? x.site : x.kind === 'x' ? '' : KIND_LABEL[x.kind]}</span>
+                          <b>{x.label}</b>
+                          <small>{ymd(x.date)}{x.time ? ` ${x.time}` : ''} · {who(x.members)}</small>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+          <aside class="pv-panel card" data-pv-panel aria-live="polite"></aside>
         </div>
-      </details>
-    ))}
+      </>
+    )}
+
+    {!isEpisodes && sr.seasons.length > 0 && (
+      <div data-pv-root data-pv-mode="modal">
+        <div class="coll-bar">
+          {seriesMembers.length > 1 && (
+            <nav class="member-chips" data-member-filter aria-label="멤버별로 보기">
+              <button type="button" class="mf-all" aria-pressed="true" data-m="">전체</button>
+              {seriesMembers.map(([m, n]) => <button type="button" aria-pressed="false" data-m={m}>{m} <span>{n}</span></button>)}
+            </nav>
+          )}
+          <span class="coll-count" data-visible-count>{yearMode ? sr.seasons[0].videos.length : totalVideos}편</span>
+        </div>
+        {sr.seasons.map((s, i) => (
+          <section class="coll-season" id={`season-${i}`} data-season={String(i)} hidden={yearMode && i !== 0}>
+            {!yearMode && sr.seasons.length > 1 && <h2 class="coll-season-name">{s.name} <span>{s.videos.length}편</span></h2>}
+            {byMonth(s.videos).map(([ym, vids]) => (
+              <div class="coll-month" data-month>
+                <h3>{ym.replace('-', '.')} <span><span data-month-count>{vids.length}</span>편</span></h3>
+                {[{ tall: vertical, list: vertical ? vids : vids.filter((v) => !v.short) }, { tall: true, list: vertical ? [] : vids.filter((v) => v.short) }].filter((g) => g.list.length).map((g, gi) => (
+                  <div class={`vgrid${g.tall ? ' vertical' : ''}${gi ? ' after' : ''}`}>
+                    {g.list.map((v) => {
+                      const thumb = v.short ? v.thumb : g.tall ? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg` : v.thumb; // 세로 쇼츠는 수집기가 세로 썸네일(oar2)을 넣음
+                      return (
+                        <button type="button" class="vcard" data-members={v.members.join(',')} data-pv data-kind={g.tall ? 'shorts' : 'video'} data-yt={v.id} data-url={v.url} data-title={clean(v.title)} data-meta={`${ymd(v.date)} · ${who(v.members)}`} data-thumb={thumb}>
+                          <span class="thumb"><img src={thumb} alt="" loading="lazy" />{v.ep && <i>EP.{v.ep}</i>}{g.tall && !vertical && <i class="ki ki-shorts" aria-hidden="true"></i>}</span>
+                          <b>{clean(v.title)}</b><small>{ymd(v.date)} · {who(v.members)}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </section>
+        ))}
+        <div class="pv-modal" data-pv-modal hidden>
+          <div class="pv-box" data-pv-panel role="dialog" aria-modal="true" aria-label="미리보기"></div>
+        </div>
+      </div>
+    )}
 
     {sr.type === '드라마' && sr.activities && (
       <section class="ep-block drama-archive">
         <h2 class="ep-head">회차·방송 일정</h2>
         <p class="ep-note">방송 회차와 일정은 드라마 아카이브에서 볼 수 있어요</p>
-      <div class="act-grid">
-        {sr.activities.map((a) => (
-          <a class="card act-card" href={`/archive/${a.id}/`}>
-            <div class="act-cover"><Cover title={a.title} cover={a.cover} image={a.thumb} /></div>
-            <div><span class="sc-type">{a.kind}</span><b>{a.title}</b><small>{a.owner} · {ymd(a.from)} – {md(a.to)}</small></div>
-          </a>
-        ))}
-      </div>
-      </section>
-    )}
-    {epCards.length > 0 && (
-      <section class="ep-block">
-        {(epPosts.length > 0 || sr.type === '드라마') && <h2 class="ep-head">영상 <span>{epCards.length}</span></h2>}
-        <div class="vgrid ep-list">
-          {epCards.map((e) => (
-            <a class="vcard" href={e.url} target="_blank" rel="noopener">
-              <span class="thumb"><img src={e.thumb} alt="" loading="lazy" /></span>
-              <b>{e.step}</b><small>{ymd(e.date)}{e.time ? ` ${e.time}` : ''} · {e.members.length ? e.members.join('·') : '단체'}</small>
+        <div class="act-grid">
+          {sr.activities.map((a) => (
+            <a class="card act-card" href={`/archive/${a.id}/`}>
+              <div class="act-cover"><Cover title={a.title} cover={a.cover} image={a.thumb} /></div>
+              <div><span class="sc-type">{a.kind}</span><b>{a.title}</b><small>{a.owner} · {ymd(a.from)} – {md(a.to)}</small></div>
             </a>
           ))}
         </div>
       </section>
     )}
-    {epPosts.length > 0 && (
-      <section class="ep-block">
-        {(epCards.length > 0 || sr.type === '드라마') && <h2 class="ep-head">소식·게시물 <span>{epPosts.length}</span></h2>}
-        <ul class="ep-rows">
-          {epPosts.map((e) => (
-            <li>
-              <a href={e.url} target="_blank" rel="noopener">
-                <time>{ymd(e.date)}{e.time ? ` ${e.time}` : ''}</time>
-                <b>{e.step}</b>
-                <small>{[siteOf(e.url), e.members.length ? e.members.join('·') : '단체'].filter(Boolean).join(' · ')}</small>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )}
-
     {sr.type !== '드라마' && sr.activities && (
       <div class="act-grid">
         {sr.activities.map((a) => (
@@ -122,31 +219,5 @@ const siteOf = (url?: string) => {
 </Base>
 
 <script>
-  // 멤버별로 보기: 여러 명 고를 수 있음. "모두 나오는 영상"(같이 나온 영상) 또는 "한 명이라도"
-  for (const nav of document.querySelectorAll<HTMLElement>('[data-member-filter]')) {
-    const all = nav.querySelector<HTMLButtonElement>('.mf-all')!;
-    const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button[data-m]:not(.mf-all)')];
-    const mode = nav.querySelector<HTMLElement>('.mf-mode')!;
-    const count = nav.querySelector<HTMLElement>('.mf-count')!;
-    const apply = () => {
-      const picked = buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.m!);
-      const how = (nav.querySelector<HTMLInputElement>('input[name="mf-mode"]:checked')?.value ?? 'all') as 'all' | 'any';
-      all.setAttribute('aria-pressed', String(picked.length === 0));
-      mode.hidden = picked.length < 2;
-      let shown = 0;
-      for (const card of document.querySelectorAll<HTMLElement>('.vcard[data-members]')) {
-        const ms = (card.dataset.members ?? '').split(',').filter(Boolean);
-        const ok = picked.length === 0 || (how === 'all' ? picked.every((m) => ms.includes(m)) : picked.some((m) => ms.includes(m)));
-        card.hidden = !ok;
-        if (ok) shown++;
-      }
-      count.textContent = picked.length ? `${shown}편` : '';
-      // 고른 멤버 영상이 하나도 없는 시즌·해는 숨긴다
-      for (const d of document.querySelectorAll<HTMLElement>('details.season')) d.hidden = picked.length > 0 && !d.querySelector('.vcard[data-members]:not([hidden])');
-      if (picked.length) for (const d of document.querySelectorAll<HTMLDetailsElement>('details')) d.open = true;
-    };
-    all.addEventListener('click', () => { for (const b of buttons) b.setAttribute('aria-pressed', 'false'); apply(); });
-    for (const b of buttons) b.addEventListener('click', () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); apply(); });
-    mode.addEventListener('change', apply);
-  }
+  import '../../scripts/series-preview';
 </script>

@@ -135,7 +135,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** 그룹 이름 표기 변형 정규식 (띄어쓰기 유연) */
 export const groupNameRe = (c: SiteConfig) => new RegExp(c.group.nameVariants.map((n) => esc(n).replace(/\s+/g, '\\s*')).join('|'), 'gi');
 
-export interface SeriesVideo { id: string; title: string; url: string; thumb: string; date: string; ep: number | null; members: string[] }
+export interface SeriesVideo { id: string; title: string; url: string; thumb: string; date: string; ep: number | null; members: string[]; short?: true }
 export interface SeriesPage {
   id: string; type: string; name: string; count: number; from: string; to: string; thumb?: string; members: string[];
   seasons: { name: string; videos: SeriesVideo[] }[];
