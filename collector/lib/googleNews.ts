@@ -43,7 +43,7 @@ export async function searchGoogleNews(query: string): Promise<NewsItem[]> {
     const gap = lastCall + GAP_MS - Date.now();
     if (gap > 0) await sleep(gap);
     lastCall = Date.now();
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     if (res.status === 429) {
       const after = Number(res.headers.get('retry-after')) * 1000;
       const wait = Math.max(Number.isFinite(after) ? after : 0, BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]);

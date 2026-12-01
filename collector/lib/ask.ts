@@ -11,6 +11,7 @@ import { GROUP } from './group.ts';
 import { callModel } from './llm.ts';
 import type { JsonRepo } from './repo.ts';
 import { ROOT } from './store.ts';
+import { kstDay } from './time.ts';
 
 export type { AskResult } from './ask-core.ts';
 const kst = (d: Date) => new Date(d.getTime() + 9 * 3600 * 1000);
@@ -36,8 +37,8 @@ export async function loadAskData(repo: JsonRepo, opts: { articleDays?: number }
     const key = a.title.replace(/[^\p{L}\p{N}]+/gu, '');
     if (seenTitle.has(key)) continue;
     seenTitle.add(key);
-    if (body) docs.push({ kind: 'article', title: a.title, date: a.publishedAt.slice(0, 10), url: a.link, text: body });
-    else if (a.publishedAt >= titleSince) docs.push({ kind: 'article', title: a.title, date: a.publishedAt.slice(0, 10), url: a.link, text: `${a.title} (${a.source ?? ''} 기사 제목, 본문 없음)` });
+    if (body) docs.push({ kind: 'article', title: a.title, date: kstDay(a.publishedAt), url: a.link, text: body });
+    else if (a.publishedAt >= titleSince) docs.push({ kind: 'article', title: a.title, date: kstDay(a.publishedAt), url: a.link, text: `${a.title} (${a.source ?? ''} 기사 제목, 본문 없음)` });
   }
   // 최근 영상 제목 (다른 채널의 출연·공항 영상): 출국 목적·출연 정보가 제목에 있다
   const { loadRecentVideos, originalAirDate, isFanMade } = await import('./youtube.ts');

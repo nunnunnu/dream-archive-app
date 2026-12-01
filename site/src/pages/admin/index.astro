@@ -5,6 +5,7 @@
  */
 import Base from '../../layouts/Base.astro';
 import { loadPublic } from '../../lib/data';
+if (!Astro.locals.admin) return new Response('로그인한 운영자만 볼 수 있어요', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 const email = Astro.locals.admin?.email ?? '';
 // 채보 큐의 멤버 고르기용 (slug·이름)
 const memberData = await loadPublic<{ members?: { slug: string; name: string }[] }>(Astro.locals, 'members.json', {}).catch(() => ({ members: [] }));

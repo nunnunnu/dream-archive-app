@@ -20,8 +20,13 @@ const kst = (iso: string) => {
   const d = new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString();
   return `${d.slice(5, 7)}.${d.slice(8, 10)} ${d.slice(11, 16)}`;
 };
+/** 제보·평가에서 온 주소: http(s)만 링크로 (javascript: 같은 주소는 글자로만 보여 준다) */
 const link = (url: string) => {
-  try { return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(url).hostname.replace(/^www\./, ''))}</a>`; } catch { return esc(url); }
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return esc(url);
+    return `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(u.hostname.replace(/^www\./, ''))}</a>`;
+  } catch { return esc(url); }
 };
 const $ = (id: string) => document.getElementById(id)!;
 const setCount = (k: string, n: number) => { const c = document.querySelector<HTMLElement>(`[data-count="${k}"]`); if (c) c.textContent = n ? String(n) : ''; };

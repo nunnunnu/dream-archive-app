@@ -38,3 +38,13 @@ export function kstIso(p: KstParts): string {
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
+
+/**
+ * 시각 문자열의 한국 날짜 (YYYY-MM-DD). "2026-11-30T23:30:00Z" → "2026-12-01".
+ * 기사 시각은 UTC(Z)로, 공지는 +09:00 으로 저장돼서 앞 10글자를 자르면 최대 9시간 어긋난다. 날짜만 있으면 그대로
+ */
+export function kstDay(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? iso.slice(0, 10) : new Date(t + KST_OFFSET_MS).toISOString().slice(0, 10);
+}

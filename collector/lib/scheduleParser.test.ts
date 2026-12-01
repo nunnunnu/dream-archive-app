@@ -141,3 +141,24 @@ test('※ 참고 문장의 날짜는 일정으로 보지 않는다', () => {
   assert.ok(dates.includes('2026-11-21'));
   assert.ok(!dates.includes('2026-11-23'));
 });
+
+test('밤 12시·24:00은 다음 날 0시, 자정을 넘기는 시간은 끝 날짜가 다음 날', () => {
+  const posted = '2026-11-10T10:00:00+09:00';
+  const a = parseScheduleFromBody('11월 13일 (금) 밤 12시 음원 공개', posted);
+  assert.equal(a[0].date, '2026-11-14');
+  assert.equal(a[0].time, '00:00');
+  const b = parseScheduleFromBody('신청 기간 : 11월 13일 (금) 24:00 까지', posted);
+  assert.equal(b[0].date, '2026-11-14');
+  assert.equal(b[0].time, '00:00');
+  const c = parseScheduleFromBody('라이브 : 11월 13일 (금) 22:00 ~ 02:00', posted);
+  assert.equal(c[0].date, '2026-11-13');
+  assert.equal(c[0].endDate, '2026-11-14');
+  assert.equal(c[0].endTime, '02:00');
+  const d = parseScheduleFromBody('공개 : 11월 13일 (금) 낮 12시', posted);
+  assert.equal(d[0].time, '12:00');
+});
+
+test('없는 날짜(2월 30일)는 일정으로 만들지 않는다', () => {
+  const r = parseScheduleFromBody('응모 마감 : 2월 30일 18:00', '2027-02-01T10:00:00+09:00');
+  assert.equal(r.length, 0);
+});

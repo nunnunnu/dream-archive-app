@@ -65,6 +65,8 @@ export async function syncTracked(repo: Repo, events: PublicEvent[], today: stri
     if (t.origin === 'auto') Object.assign(t, { title: first.title, members: first.members, weekdays, time: first.time ?? t.time, startDate: first.date });
     const last = eps.find((e) => /마지막 회/.test(e.step));
     if (last) t.endDate = last.date;
+    // 한 번 빠져 ended 가 된 자동 등록이 다시 나오면 되살린다 (아니면 결방·종영 기사 검색이 영영 멈춘다)
+    if (t.origin === 'auto' && t.status === 'ended' && (!t.endDate || t.endDate >= today)) t.status = 'active';
     if (!existing) list.push(t);
     seen.add(t);
   }

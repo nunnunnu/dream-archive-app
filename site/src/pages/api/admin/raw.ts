@@ -3,10 +3,12 @@
  *  GET /api/admin/raw?path=events.json
  */
 import type { APIRoute } from 'astro';
+import { notAdmin } from '../../../lib/access';
 import { fetchPublic } from '../../../lib/data';
 import { isEditablePath } from '../../../lib/edits';
 
 export const GET: APIRoute = async ({ url, locals }) => {
+  if (!locals.admin) return notAdmin();
   const path = url.searchParams.get('path') ?? '';
   if (!isEditablePath(path) && path !== 'members.json') return new Response(JSON.stringify({ ok: false, error: '고칠 수 없는 파일이에요' }), { status: 400 });
   const res = await fetchPublic(locals, path).catch(() => null);

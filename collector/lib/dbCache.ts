@@ -33,10 +33,16 @@ function load<R>(name: string): CacheFile<R> | null {
   }
 }
 
+let warnedNoKey = false;
 function save<R>(name: string, file: CacheFile<R>) {
   mkdirSync(DIR, { recursive: true });
   const body = Buffer.from(JSON.stringify(file), 'utf8');
   const k = key();
+  // 공개 레포 Actions 캐시에 원문·제보를 평문으로 남기지 않는다: Actions 에서 STATE_KEY 가 없으면 캐시를 쓰지 않는다 (다음 실행이 통째로 읽음)
+  if (!k && process.env.GITHUB_ACTIONS) {
+    if (!warnedNoKey) { console.warn('STATE_KEY 가 없어 DB 로컬 캐시를 저장하지 않아요 (Actions 비밀값에 STATE_KEY 를 넣어 주세요)'); warnedNoKey = true; }
+    return;
+  }
   if (!k) return writeFileSync(join(DIR, `${name}.json`), body);
   const iv = randomBytes(12);
   const c = createCipheriv('aes-256-gcm', k, iv);

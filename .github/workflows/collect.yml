@@ -2,10 +2,12 @@
 #  - 매시 정각: 전체 실행 (기사·유튜브 출연 탐색·빈칸 채우기 포함)
 #  - 30분: 빠른 실행 (위버스 공지·제보·등록 채널 영상만)
 #  - 15·45분: 새 제보가 있을 때만 빠른 실행
-#  - 수집 데이터는 Supabase(사이트용 공개 버킷)·KV(질문 자료)로 올려서 배포 없이 반영
+#  - 수집 데이터는 R2(사이트 데이터·질문 자료)로 올려서 배포 없이 반영
 #  - 코드를 main에 올리면: 수집 없이 사이트만 다시 배포
 # 수집 상태(원문 포함)는 레포가 아니라 Cloudflare D1에 둔다 (STORE=d1, db/d1.sql). 사이트 데이터·물어보기 자료는 R2(dream-archive-data).
 # 같은 작업이 겹치면 덮어쓰기가 생기므로 앞 실행이 끝날 때까지 기다린다.
+# 사이트 배포(push·site)는 따로 줄을 세운다: GitHub은 한 줄에 기다리는 실행을 하나만 두고 새 실행이 오면 앞의 대기를 취소해서,
+# 긴 수집 뒤에서 기다리던 배포가 30분 fast 에 밀려 조용히 사라지던 문제
 name: collect
 
 on:
@@ -25,7 +27,7 @@ on:
         default: full
 
 concurrency:
-  group: collect
+  group: ${{ (inputs.mode == 'site' || github.event_name == 'push') && 'deploy' || 'collect' }}
   cancel-in-progress: false
 
 permissions:
@@ -34,21 +36,18 @@ permissions:
 env:
   # 실행 종류: Cloudflare 예약 작업이 보낸 mode, 없으면 GitHub 예약은 full
   MODE: ${{ inputs.mode || (github.event_name == 'push' && 'site') || 'full' }}
-  # D1(수집 상태)·R2(사이트 데이터)·KV 를 Cloudflare API 로 쓴다
-  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-  # 두 번째 무료 모델 (Groq가 막히면 OpenAI 전에)
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-  # DB 로컬 캐시(.cache/db) 암호화 키: 원문·제보가 들어 있어 공개 레포 캐시에 그대로 두지 않는다
-  STATE_KEY: ${{ secrets.STATE_KEY }}
-  # 수집 상태는 Supabase Postgres (db/state.sql·state2.sql). 파일 묶음(tgz)을 내려받고 올리지 않는다
+  # 수집 상태는 Cloudflare D1 (db/d1.sql)
   STORE: d1
+  # 비밀값은 여기(작업 전체)에 두지 않고 쓰는 단계에만 넣는다: npm ci·playwright 설치 같은 단계의 외부 스크립트가 읽지 못하게
+  #   CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID: D1(수집 상태)·R2(사이트 데이터)
+  #   GEMINI_API_KEY: 두 번째 무료 모델 (Groq가 막히면 OpenAI 전에)
+  #   STATE_KEY: DB 로컬 캐시(.cache/db) 암호화 키 (원문·제보가 들어 있어 공개 레포 캐시에 그대로 두지 않는다)
 
 jobs:
   collect:
     runs-on: ubuntu-latest
     # 과거 기사 채우기는 75분 (스크립트가 45분 안에 스스로 멈춤 → 평소 수집이 오래 기다리지 않게), 평소 수집은 45분
-    timeout-minutes: ${{ (inputs.mode == 'backfill' || github.event.schedule == '50 */3 * * *') && 75 || 45 }}
+    timeout-minutes: ${{ inputs.mode == 'backfill' && 75 || 45 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +94,8 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
         run: |
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           if [ "$MODE" = "backfill" ]; then
@@ -116,12 +117,13 @@ jobs:
             npm run collect
           fi
 
-      # 사이트 데이터는 Supabase 공개 버킷으로, 질문 자료(원문 포함)는 KV로 → 배포 없이 사이트에 반영
+      # 사이트 데이터·질문 자료(원문 포함)는 R2로 → 배포 없이 사이트에 반영
       - name: 사이트 데이터 올리기
         if: steps.collect.outcome == 'success'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
         run: npm run publish:site
 
       # 질문 의미 검색 색인: 바뀐 조각만 임베딩(보통 몇 원 이하) → 벡터는 R2 ask/vectors.bin, 글은 D1 rag_chunks
@@ -133,6 +135,10 @@ jobs:
           GROQ_SMALL_MODEL: openai/gpt-oss-20b
           GROQ_RERANK_MODEL: openai/gpt-oss-120b
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
         run: npm run rag:index
 
       # 사이트 배포는 코드가 바뀌었을 때만 (main 푸시·직접 실행)

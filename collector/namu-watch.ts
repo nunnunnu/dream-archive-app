@@ -50,22 +50,22 @@ const inArchive = (keys: string[]) => keys.flatMap(variants).map(norm).filter((k
 
 let checked = 0;
 for (const p of cfg.pages) {
-  const res = await fetch(`https://namu.wiki/w/${encodeURIComponent(p.title)}`, { headers: { 'user-agent': UA } }).catch(() => null);
+  const res = await fetch(`https://namu.wiki/w/${encodeURIComponent(p.title)}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
   await sleep(3000);
   const html = res?.ok ? await res.text() : '';
   if (!res?.ok || /cf-chl|challenge-platform|Just a moment/i.test(html) || !html.includes('나무위키')) {
     console.log(`나무위키 ${p.title}: 읽지 못함 (${res?.status ?? '연결 실패'}) → 이번 주는 건너뜀 (우회하지 않음)`);
     continue;
   }
-  checked++;
   const lines = textOf(html);
   const prev = (await repo.getBody('namu', p.title))?.split('\n') ?? null;
-  await repo.putBody('namu', p.title, lines.join('\n'));
-  if (!prev) { console.log(`나무위키 ${p.title}: 처음 읽음 → 기준으로 저장`); continue; }
+  // 새 본문은 바뀐 부분을 다 본 뒤에만 기준으로 저장한다 (AI가 실패했는데 먼저 저장하면 그 주에 바뀐 줄을 다시 볼 수 없다)
+  const accept = async () => { await repo.putBody('namu', p.title, lines.join('\n')); checked++; };
+  if (!prev) { await accept(); console.log(`나무위키 ${p.title}: 처음 읽음 → 기준으로 저장`); continue; }
   const old = new Set(prev);
   // 새로 생긴 줄 + 앞뒤 3줄 (표가 칸마다 줄로 나뉘어서: 이름·구분·날짜)
   const idx = lines.map((l, i) => (old.has(l) ? -1 : i)).filter((i) => i >= 0);
-  if (!idx.length) { console.log(`나무위키 ${p.title}: 바뀐 곳 없음`); continue; }
+  if (!idx.length) { await accept(); console.log(`나무위키 ${p.title}: 바뀐 곳 없음`); continue; }
   const keep = new Set(idx.flatMap((i) => [i - 3, i - 2, i - 1, i, i + 1, i + 2, i + 3]).filter((i) => i >= 0 && i < lines.length));
   // 줄마다 속한 목차 제목("4.2. NCT 127", "6.1. 음반")을 붙인다: 멤버 문서에는 다른 유닛(NCT 127 등) 활동도 있어서 어느 활동인지 알아야 한다
   // 목차 제목은 "4.2." 줄 다음 줄에 이름이 온다
@@ -92,6 +92,7 @@ for (const p of cfg.pages) {
   }).catch((e) => { console.log(`나무위키 ${p.title}: AI 실패 ${(e as Error).message.slice(0, 80)}`); return null; });
   if (!r) continue;
   budget.record(r.usage.costUsd);
+  await accept();
   // 검증: 이름이 바뀐 부분에 그대로 있고, 시작 연도도 그 근처에 있어야 한다 (지어낸 이름·날짜를 막는다)
   //   근거(evidence): 이름 줄과 날짜 줄이 문서에 그대로 있고 3줄 안에 붙어 있어야 한다.
   //   이름 앞뒤 3줄 안에 날짜 줄이 둘 이상이면 어느 행의 날짜인지 애매해서 뺀다 (표: "이름 → 구분 → 날짜" 행이 이어질 때 앞 행 날짜를 집는 경우)

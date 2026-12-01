@@ -5,6 +5,7 @@
  *       eval = 평가 세트 후보로 (npm run ask:feedback -- --to-eval 이 이것만 모은다), seen = 확인함
  */
 import type { APIRoute } from 'astro';
+import { notAdmin } from '../../../lib/access';
 import { listFeedback, markFeedback } from '../../../lib/ask-db';
 import { questionKey } from '../../../lib/ask-shared';
 
@@ -12,6 +13,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 interface Item { id: string; rating: 'up' | 'down'; at: string; reason: string; note: string; question: string; answer: string; sources: { id: string; url: string }[] }
 
 export const GET: APIRoute = async ({ url, locals }) => {
+  if (!locals.admin) return notAdmin();
   const env = (locals.runtime?.env ?? {}) as { DB?: D1Database };
   if (!env.DB) return json({ ok: false, error: 'DB 연결이 없어요' }, 503);
   const days = Math.min(60, Math.max(1, Number(url.searchParams.get('days') ?? 14) || 14));
@@ -31,6 +33,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!locals.admin) return notAdmin();
   const env = (locals.runtime?.env ?? {}) as { DB?: D1Database };
   if (!env.DB) return json({ ok: false, error: 'DB 연결이 없어요' }, 503);
   let b: { id?: unknown; ids?: unknown; mark?: unknown };

@@ -96,6 +96,8 @@ const TIMEZONE_RE = /^\s*(?:까지|부터)?\s*[(\[]\s*([A-Z]{2,5})\s*[)\]]/;
 
 function to24(hour: number, marker: string | undefined): number {
   const m = marker?.toLowerCase().replace(/\./g, '');
+  // "밤 12시"·"저녁 12시"는 그날이 끝나는 자정 → 24시 (아래에서 다음 날 00:00으로 바꾼다). "낮 12시"·"오후 12시"는 정오
+  if (hour === 12 && (m === '밤' || m === '저녁')) return 24;
   if (m === 'pm' || m === '오후' || m === '저녁' || m === '밤' || (m === '낮' && hour < 6)) return hour < 12 ? hour + 12 : hour;
   if (m === 'am' || m === '오전' || m === '새벽' || m === '아침') return hour === 12 ? 0 : hour;
   return hour;
@@ -148,7 +150,7 @@ function tokenize(line: string): Tok[] {
     const last = out[out.length - 1];
     if (last && tok.index < last.end) continue;
     if (tok.t === 'date' && (tok.month < 1 || tok.month > 12 || tok.day < 1 || tok.day > 31)) continue;
-    if (tok.t === 'time' && (tok.hour > 24 || tok.minute > 59)) continue;
+    if (tok.t === 'time' && (tok.hour > 24 || tok.minute > 59 || (tok.hour === 24 && tok.minute > 0))) continue;
     out.push(tok);
   }
   return out;
@@ -167,6 +169,8 @@ function resolveYear(tok: DateTok, posted: { year: number; month: number; day: n
   const postedTime = Date.UTC(posted.year, posted.month - 1, posted.day);
   const scored = candidates
     .filter((y) => Math.abs(y - posted.year) <= 1)
+    // 없는 날짜(2월 30일, 윤년 아닌 해의 2월 29일)는 그 해 후보에서 뺀다
+    .filter((y) => new Date(Date.UTC(y, tok.month - 1, tok.day)).getUTCDate() === tok.day)
     .map((y) => {
       const d = new Date(Date.UTC(y, tok.month - 1, tok.day));
       return { year: y, distance: Math.abs(d.getTime() - postedTime), weekdayOk: tok.weekday === undefined || d.getUTCDay() === tok.weekday };
@@ -364,6 +368,7 @@ export function parseScheduleFromBody(body: string, postedAtIso: string, noticeT
     }
   }
 
+  for (const e of events) normalizeMidnight(e);
   // 같은 공지 안에서 같은 일정이 반복되면 하나만 남긴다 (예: 한/영 병기)
   const seen = new Set<string>();
   return events.filter((e) => {
@@ -372,6 +377,18 @@ export function parseScheduleFromBody(body: string, postedAtIso: string, noticeT
     seen.add(key);
     return true;
   });
+}
+
+const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+/**
+ * 시각 정리: "24:00"(자정)은 다음 날 00:00 으로 (달력 ics 에 24시는 없다),
+ * 끝 날짜 없이 끝 시각이 시작보다 이르면 자정을 넘긴 것 ("22:00 ~ 02:00") → 끝 날짜를 다음 날로
+ */
+export function normalizeMidnight(e: ParsedEvent): ParsedEvent {
+  if (e.time === '24:00') { e.date = nextDay(e.date); e.time = '00:00'; }
+  if (e.endTime === '24:00') { e.endDate = nextDay(e.endDate ?? e.date); e.endTime = '00:00'; }
+  else if (e.time && e.endTime && !e.endDate && e.endTime < e.time) e.endDate = nextDay(e.date);
+  return e;
 }
 
 const MUSIC_SHOW_RE = /뮤직뱅크|음악중심|인기가요|엠카운트다운|쇼챔피언|더 ?쇼|방송/;

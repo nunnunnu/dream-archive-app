@@ -7,6 +7,7 @@
  */
 import { kvStore } from '../../../lib/kv-d1';
 import type { APIRoute } from 'astro';
+import { notAdmin } from '../../../lib/access';
 import { loadRaw } from '../../../lib/data';
 import { EDITS_KEY, EVENT_KINDS, linkKey, normalizeEvent, normUrl, type Edit, type EditKind, type EditOp, type EditsDoc } from '../../../lib/edits';
 
@@ -35,7 +36,7 @@ function cleanVideos(list: unknown) {
     const id = linkKey(u);
     return {
       id, url: u, title: str(v.title, 200) || u, thumb: url(v.thumb) ?? (/^[\w-]{11}$/.test(id) ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : ''),
-      date: date(v.date) ?? new Date().toISOString().slice(0, 10), members: Array.isArray(v.members) ? v.members.filter((m: unknown) => typeof m === 'string').slice(0, 10) : [],
+      date: date(v.date) ?? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), members: Array.isArray(v.members) ? v.members.filter((m: unknown) => typeof m === 'string').slice(0, 10) : [],
       ...(['official', 'own', 'related'].includes(v.to) ? { to: v.to } : {}), ...(str(v.group, 40) ? { group: str(v.group, 40) } : {}),
     };
   }).filter(Boolean);
@@ -101,6 +102,7 @@ async function clean(locals: App.Locals, raw: any, id: string, now: string): Pro
 }
 
 export const GET: APIRoute = async ({ locals }) => {
+  if (!locals.admin) return notAdmin();
   const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   const doc = (await kv.get<EditsDoc>(EDITS_KEY, 'json')) ?? { rev: 0, items: [] };
@@ -108,6 +110,7 @@ export const GET: APIRoute = async ({ locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!locals.admin) return notAdmin();
   const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   let b: any;

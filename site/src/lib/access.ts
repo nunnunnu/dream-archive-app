@@ -26,6 +26,8 @@ const fetchCerts: CertFetcher = async (url) => {
 async function keysFor(teamDomain: string, fetcher: CertFetcher, fresh = false): Promise<Jwk[]> {
   const hit = certCache.get(teamDomain);
   if (!fresh && hit && Date.now() - hit.at < 3600e3) return hit.keys;
+  // 모르는 kid 로 다시 받기는 1분에 한 번까지 (aud 는 공개값이라 위조 토큰으로 요청마다 다시 받게 만들 수 있으므로)
+  if (fresh && hit && Date.now() - hit.at < 60e3) return hit.keys;
   const keys = await fetcher(`https://${teamDomain}/cdn-cgi/access/certs`);
   certCache.set(teamDomain, { at: Date.now(), keys });
   return keys;
@@ -80,5 +82,19 @@ export async function checkAccess(token: string | null, cfg: AccessConfig | null
 /** 테스트용: 캐시 비우기 */
 export const clearAccessCache = () => certCache.clear();
 
-/** 어드민 경로인가 (/admin, /admin/..., /api/admin/...) */
-export const isAdminPath = (path: string) => /^\/(?:admin|api\/admin)(?:\/|$)/.test(path);
+/**
+ * 어드민 경로인가 (/admin, /admin/..., /api/admin/...)
+ * Astro는 주소를 풀어서(decodeURI) 페이지를 찾으므로, 여기서도 풀고·겹친 / 를 합치고·대소문자를 무시해서 본다.
+ * 그래야 /%61pi/admin/edits, //api/admin, /API/admin 같은 주소로 검사를 건너뛰지 못한다. 풀 수 없는 주소는 어드민으로 본다(막힘 쪽으로).
+ */
+export function isAdminPath(path: string): boolean {
+  let p: string;
+  try { p = decodeURI(path); } catch { return true; }
+  p = p.replace(/\/{2,}/g, '/').toLowerCase();
+  return /^\/(?:admin|api\/admin)(?:\/|$)/.test(p);
+}
+
+/** 어드민 API 첫 줄에서 한 번 더 확인 (middleware가 로그인 확인 뒤 locals.admin 을 채운다) */
+export const notAdmin = () => new Response(JSON.stringify({ ok: false, error: '로그인한 운영자만 쓸 수 있어요' }), {
+  status: 403, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});

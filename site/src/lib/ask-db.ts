@@ -15,6 +15,31 @@ export async function logAsk(env: AskDbEnv, row: { id: string; qk: string; at: s
     .bind(row.id, row.qk, row.at, row.day, row.month, row.ip ?? null, row.isPublic ? 1 : 0, row.cached ? 1 : 0, row.costUsd ?? 0, row.data ? JSON.stringify(row.data) : null).run();
 }
 
+/**
+ * 횟수·비용 확인과 기록을 한 문장으로 (D1은 문장 하나를 한 번에 처리하므로 동시에 수백 번 와도 상한을 넘지 못한다).
+ * 따로 읽고 나서 적으면 그 사이에 들어온 요청이 모두 "아직 49번"을 보고 통과한다.
+ * 넣었으면 null, 막혔으면 어느 상한인지
+ */
+export async function reserveAsk(env: AskDbEnv, row: { id: string; qk: string; at: string; day: string; month: string; ip: string; isPublic: boolean },
+  limits: { hourAgo: string; ipHour: number; daily: number; monthUsd: number }): Promise<null | 'ip' | 'daily' | 'month'> {
+  const r = await db(env).prepare(`INSERT INTO ask_logs (id, qk, at, day, month, ip_hash, public, cached, cost_usd, data)
+    SELECT ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL
+    WHERE (SELECT count(*) FROM ask_logs WHERE ip_hash = ? AND at >= ? AND cached = 0) < ?
+      AND (SELECT count(*) FROM ask_logs WHERE day = ? AND cached = 0) < ?
+      AND (SELECT coalesce(sum(cost_usd), 0) FROM ask_logs WHERE month = ?) < ?`)
+    .bind(row.id, row.qk, row.at, row.day, row.month, row.ip, row.isPublic ? 1 : 0,
+      row.ip, limits.hourAgo, limits.ipHour, row.day, limits.daily, row.month, limits.monthUsd).run();
+  if (Number(r.meta?.changes ?? 0) > 0) return null;
+  if ((await monthCostUsd(env, row.month)) >= limits.monthUsd) return 'month';
+  const c = await askCounts(env, row.ip, limits.hourAgo, row.day);
+  return c.ipHour >= limits.ipHour ? 'ip' : 'daily';
+}
+
+/** 질문 기록이 있는가 (평가는 서버가 준 질문 id에만 받는다). 있으면 그 질문 열쇠 */
+export async function askLogQk(env: AskDbEnv, id: string): Promise<string | null> {
+  return (await db(env).prepare('SELECT qk FROM ask_logs WHERE id = ?').bind(id).first<{ qk: string }>())?.qk ?? null;
+}
+
 /** 답을 만든 뒤 비용·내용 채우기 */
 export async function finishAsk(env: AskDbEnv, id: string, costUsd: number, data: AskLogData | null) {
   await db(env).prepare('UPDATE ask_logs SET cost_usd = ?, data = ? WHERE id = ?').bind(costUsd, data ? JSON.stringify(data) : null, id).run();
@@ -77,7 +102,7 @@ export async function feedbackCountByIp(env: AskDbEnv, ip: string, since: string
 }
 
 export async function saveFeedback(env: AskDbEnv, f: { id: string; at: string; rating: 'up' | 'down'; ip: string; data: FeedbackData }) {
-  await db(env).prepare('INSERT INTO ask_feedback (id, at, rating, ip_hash, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at, rating = excluded.rating, data = excluded.data')
+  await db(env).prepare('INSERT INTO ask_feedback (id, at, rating, ip_hash, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at, rating = excluded.rating, data = excluded.data WHERE ask_feedback.ip_hash = excluded.ip_hash')
     .bind(f.id, f.at, f.rating, f.ip, JSON.stringify(f.data)).run();
 }
 

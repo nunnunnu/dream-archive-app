@@ -235,5 +235,5 @@ export function buildFeed(
     // 다른 채널 영상도 부정적·주가 제목이면 뺀다
     .filter((it) => it.type !== 'youtube' || !isNegative(it.title))
     .filter((it) => it.type !== 'news' || (!isNegative(it.title) && !isFillerArticle(it.title, it.count ?? 1, it.topic) && !(it.shared && !it.topic && !it.members.length && !GROUP_NAME_RE.test(it.title))))
-    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }

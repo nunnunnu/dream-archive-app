@@ -3,11 +3,13 @@
  *  GET /api/admin/oembed?url=https://youtu.be/…
  */
 import type { APIRoute } from 'astro';
+import { notAdmin } from '../../../lib/access';
 import { youtubeIdOf } from '../../../lib/edits';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, locals }) => {
+  if (!locals.admin) return notAdmin();
   const target = url.searchParams.get('url') ?? '';
   const id = youtubeIdOf(target);
   if (!id) return json({ ok: false, error: '유튜브 주소만 가져올 수 있어요. 제목은 직접 적어 주세요' }, 400);

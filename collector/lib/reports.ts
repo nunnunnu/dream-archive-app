@@ -6,10 +6,11 @@
  */
 import { GROUP } from './group.ts';
 import type { ExtractionRecord, Repo } from './repo.ts';
-import { pgPatch, pgSelect, usePg } from './pg.ts';
+import { d1Query, pgPatch, pgSelect, usePg } from './pg.ts';
 import { submissionId, addSubmission, type Submission } from './submissions.ts';
 import type { OverrideTarget, Overrides } from './overrides.ts';
 import { hideEntry, isNewsDelete, NEWS_HIDE_STATE, normUrl, type NewsHide } from './newsHide.ts';
+import { kstDay } from './time.ts';
 
 export interface Report {
   id: string;
@@ -198,11 +199,11 @@ export function decideReport(r: Report, d: ReportDecision, overrides: Overrides,
     newsHidden.length = 0;
     newsHidden.push(...kept, hideEntry(r, undefined, `운영자 승인${by}`, now));
   } else if (r.type === 'delete') {
-    const t = reportTarget(r, now.toISOString().slice(0, 4));
+    const t = reportTarget(r, kstDay(now.toISOString()).slice(0, 4));
     overrides.hide = overrides.hide.filter((h) => h.reportId !== r.id);
     overrides.hide.push(t);
   } else if (r.type === 'fix') {
-    const t = reportTarget(r, now.toISOString().slice(0, 4));
+    const t = reportTarget(r, kstDay(now.toISOString()).slice(0, 4));
     overrides.patch = overrides.patch.filter((p) => p.reportId !== r.id);
     overrides.patch.push({ ...t, set: { ...(r.date ? { date: r.date } : {}), ...(r.time ? { time: r.time } : {}), ...(r.members.length ? { members: r.members } : {}), ...(r.url ? { url: r.url } : {}) } });
   }
@@ -234,6 +235,13 @@ export async function applyReportDecisions(repo: Repo, reports: Record<string, R
   await repo.putState('report-overrides', overrides);
   await repo.putState(NEWS_HIDE_STATE, newsHidden);
   await repo.putState('reports', reports);
-  await pgPatch('reports', `id=in.(${rows.map((r) => r.id).join(',')})`, { decision: null });
+  // 읽은 결정과 같을 때만 지운다: 그 사이 운영자가 결정을 바꿨으면 새 결정은 남겨 두고 다음 실행에 적용
+  if (process.env.STORE === 'd1') {
+    for (const { id, decision: d } of rows) {
+      await d1Query("UPDATE reports SET decision = NULL WHERE id = ? AND json_extract(decision, '$.at') IS ?", [id, d?.at ?? null]);
+    }
+  } else {
+    await pgPatch('reports', `id=in.(${rows.map((r) => r.id).join(',')})`, { decision: null });
+  }
   return log;
 }

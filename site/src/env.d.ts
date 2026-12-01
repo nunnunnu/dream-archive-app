@@ -25,6 +25,8 @@ interface Env {
   OPENAI_FALLBACK_MODEL?: string;
   ASK_MODEL?: string;
   ASK_DAILY_LIMIT?: string;
+  /** IP 열쇠를 HMAC으로 만드는 비밀값 (lib/ask-shared.ts clientKey). 없으면 그냥 해시 */
+  IP_HASH_SECRET?: string;
   ASK_ALLOW_NO_KV?: string;
   /** 사이트 데이터·물어보기 자료 (R2 dream-archive-data) */
   DATA?: R2Bucket;

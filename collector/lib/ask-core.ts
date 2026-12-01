@@ -135,7 +135,8 @@ export async function askCore(question: string, data: AskData, rawCall: AskCall,
   if (/이번\s*주말|주말\s*일정/.test(question)) {
     const todayUtc = Date.parse(`${today}T00:00:00Z`);
     const weekday0 = new Date(todayUtc).getUTCDay();
-    const untilSaturday = (6 - weekday0 + 7) % 7;
+    // 월~일이 한 주: 일요일에 물으면 이번 주말은 어제(토)~오늘(일). 그 밖의 날은 다가오는 토·일
+    const untilSaturday = weekday0 === 0 ? -1 : 6 - weekday0;
     q.from = new Date(todayUtc + untilSaturday * 864e5).toISOString().slice(0, 10);
     q.to = new Date(todayUtc + (untilSaturday + 1) * 864e5).toISOString().slice(0, 10);
   }

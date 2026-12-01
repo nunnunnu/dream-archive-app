@@ -266,6 +266,8 @@ if (process.argv.includes('--links')) {
 if (process.argv.includes('--publish-only')) {
   step('합치기 · 내보내기만');
   await consolidateAndPublish();
+  // 합치기 안에서도 제보 판정·이야기 묶기가 AI를 부를 수 있다 (무료 모델이 막히면 유료). 그 비용도 월 상한에 넣는다
+  await budget.save();
   process.exit(0);
 }
 
@@ -288,7 +290,7 @@ try {
   {
     const all = await repo.listNotices();
     const since = new Date(now.getTime() - NOTICES_DAYS * 24 * 3600 * 1000).toISOString();
-    const recent = all.filter((n) => n.postedAt >= since && !isHidden(n.title));
+    const recent = all.filter((n) => Date.parse(n.postedAt) >= Date.parse(since) && !isHidden(n.title));
     let checked = 0;
     for (const n of recent.filter((x) => !x.images).slice(0, 10)) {
       await page.goto(n.url, { waitUntil: 'domcontentloaded' });

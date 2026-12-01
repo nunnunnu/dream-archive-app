@@ -19,6 +19,8 @@ export async function assignStories(repo: Repo, articles: ArticleRecord[], now: 
   const todo = recent.filter((a) => !map[a.guid]);
   if (todo.length && hasLlmKey() && budget.canSpend()) {
     for (let i = 0; i < todo.length; i += 60) {
+      // 묶음마다 상한을 다시 본다 (처음 한 번만 보면 기사가 많을 때 상한을 넘겨 계속 부른다)
+      if (i > 0 && !budget.canSpend()) break;
       const batch = todo.slice(i, i + 60);
       // 기존 소식: 최근 7일에 이미 정해진 소식마다 대표 제목 하나
       const existing = new Map<string, string>();

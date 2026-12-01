@@ -212,7 +212,7 @@ function start(root: HTMLElement) {
       const sec = el(`<details class="dx-vgroup" ${groups.size <= 3 ? 'open' : ''}><summary>${esc(g)} <span class="admin-status">${list.length}</span></summary><ul></ul></details>`);
       const ul = sec.querySelector('ul')!;
       for (const r of list) {
-        const li = el(`<li><span class="dx-when">${esc(r.date)}</span> ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)} <button type="button" class="admin-btn ed-mini">${addedKeys.has(r.key) ? '넣은 것 취소' : '빼기'}</button></li>`);
+        const li = el(`<li><span class="dx-when">${esc(r.date)}</span> ${r.url && /^https?:\/\//i.test(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)} <button type="button" class="admin-btn ed-mini">${addedKeys.has(r.key) ? '넣은 것 취소' : '빼기'}</button></li>`);
         li.querySelector('button')!.addEventListener('click', () => (addedKeys.has(r.key) ? opts.onUnadd(r.key) : opts.onRemove(r.key)));
         ul.append(li);
       }

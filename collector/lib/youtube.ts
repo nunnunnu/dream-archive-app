@@ -95,7 +95,7 @@ const toVideo = (channel: Channel, videoId: string, title: string, publishedAt: 
 
 /** 채널 RSS (키 없음, 최근 15개) */
 async function fetchViaRss(channel: Channel): Promise<RawVideo[]> {
-  const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channel.id}`);
+  const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channel.id}`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`YouTube RSS ${res.status}`);
   const xml = await res.text();
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => toVideo(channel, tag(e, 'yt:videoId'), tag(e, 'title'), tag(e, 'published')));
@@ -111,7 +111,7 @@ async function fetchViaApi(channel: Channel, apiKey: string, pages = 1): Promise
   for (let i = 0; i < pages; i++) {
     const params = new URLSearchParams({ part: 'snippet', playlistId: `UU${channel.id.slice(2)}`, maxResults: '50', key: apiKey });
     if (pageToken) params.set('pageToken', pageToken);
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${params}`);
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${params}`, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`YouTube Data API ${res.status}`);
     const data = (await res.json()) as {
       nextPageToken?: string;
@@ -199,7 +199,7 @@ export async function searchVideos(focus: string, publishedAfter: Date, now: Dat
     part: 'snippet', type: 'video', order: 'date', maxResults: '15', q: names.slice(0, 2).join(' '),
     publishedAfter: publishedAfter.toISOString(), regionCode: 'KR', key: apiKey,
   });
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`YouTube 검색 ${res.status}`);
   const data = (await res.json()) as { items: { id: { videoId: string }; snippet: { title: string; description: string; channelId: string; channelTitle: string; publishedAt: string } }[] };
   const nowIso = now.toISOString();
@@ -331,7 +331,7 @@ export const DISCOVERY_QUERIES = [GROUP.nameVariants[0], GROUP.nameVariants[2] ?
 interface SearchItem { id: { videoId: string }; snippet: { title: string; description: string; channelId: string; channelTitle: string; publishedAt: string } }
 
 async function ytGet<T>(path: string, params: Record<string, string>): Promise<T> {
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key: process.env.YOUTUBE_API_KEY! })}`);
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key: process.env.YOUTUBE_API_KEY! })}`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`YouTube ${path} ${res.status}`);
   return (await res.json()) as T;
 }

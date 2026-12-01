@@ -6,6 +6,7 @@
  *       결정은 D1 reports.decision 칸에 적어 두고, 다음 수집(15~30분)이 반영한다 (collector/lib/reports.ts applyReportDecisions)
  */
 import type { APIRoute } from 'astro';
+import { notAdmin } from '../../../lib/access';
 import { dbReady, getReportRow, insertReports, listDone, listPending, setDecision, type DbEnv, type Report } from '../../../lib/reports-db';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -13,6 +14,7 @@ type Env = DbEnv;
 const envOf = (locals: App.Locals) => (locals.runtime?.env ?? {}) as Env;
 
 export const GET: APIRoute = async ({ locals }) => {
+  if (!locals.admin) return notAdmin();
   const env = envOf(locals);
   if (!dbReady(env)) return json({ ok: false, error: 'DB 설정이 없어요' }, 503);
   const since = new Date(Date.now() - 14 * 864e5).toISOString();
@@ -35,6 +37,7 @@ export const GET: APIRoute = async ({ locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!locals.admin) return notAdmin();
   const env = envOf(locals);
   if (!dbReady(env)) return json({ ok: false, error: 'DB 설정이 없어요' }, 503);
   let b: { id?: unknown; action?: unknown; note?: unknown };

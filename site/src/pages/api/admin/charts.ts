@@ -8,6 +8,7 @@
  */
 import { kvStore } from '../../../lib/kv-d1';
 import type { APIRoute } from 'astro';
+import { notAdmin } from '../../../lib/access';
 import { loadPublic } from '../../../lib/data';
 import { checkChart, indexEntry, SONG_ID, type FanchantChart } from '../../../lib/fanchant';
 import { updateIndex } from '../../../lib/fanchant-kv';
@@ -17,6 +18,7 @@ const PREV_TTL = 30 * 86400;
 const MAX_BODY = 400_000;
 
 export const GET: APIRoute = async ({ url, locals }) => {
+  if (!locals.admin) return notAdmin();
   const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   const id = url.searchParams.get('id');
@@ -40,6 +42,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!locals.admin) return notAdmin();
   const kv = kvStore(locals.runtime?.env);
   if (!kv) return json({ ok: false, error: 'KV가 없어요' }, 503);
   const text = await request.text();

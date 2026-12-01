@@ -7,9 +7,9 @@
 import type { APIRoute } from 'astro';
 import { askCore, type AskCall, type AskData } from '../../../../collector/lib/ask-core.ts';
 import { callAi, hasAiKey } from '../../../../collector/lib/ai-provider.ts';
-import { categoryOf, maskPersonal, questionKey, sha } from '../../lib/ask-shared';
+import { categoryOf, clientKey, maskPersonal, questionKey, readJson } from '../../lib/ask-shared';
 import { r2Vector } from '../../lib/ask-vector';
-import { askCounts, askedCount, finishAsk, logAsk, monthCostUsd, votesFor, type AskLogData } from '../../lib/ask-db';
+import { askedCount, finishAsk, logAsk, reserveAsk, votesFor, type AskLogData } from '../../lib/ask-db';
 
 /**
  * 질문 자료 묶음(공지·기사 원문 포함)은 수집기가 R2 ask/ 에 올린다 (npm run publish:site: index.json, version.txt). 공개 주소 없이 R2 연결(DATA)로만 읽는다.
@@ -47,7 +47,7 @@ async function loadIndex(env: StoreEnv): Promise<AskIndex | null> {
   return data;
 }
 
-interface Env { DATA?: R2Bucket; DB?: D1Database; GEMINI_API_KEY?: string; GEMINI_MODEL?: string; GROQ_API_KEY?: string; GROQ_MODEL?: string; GROQ_SMALL_MODEL?: string; GROQ_RERANK_MODEL?: string; OPENAI_API_KEY?: string; OPENAI_FALLBACK_MODEL?: string; ASK_MODEL?: string; ASK_DAILY_LIMIT?: string; ASK_MONTHLY_BUDGET_KRW?: string; }
+interface Env { DATA?: R2Bucket; DB?: D1Database; GEMINI_API_KEY?: string; GEMINI_MODEL?: string; GROQ_API_KEY?: string; GROQ_MODEL?: string; GROQ_SMALL_MODEL?: string; GROQ_RERANK_MODEL?: string; OPENAI_API_KEY?: string; OPENAI_FALLBACK_MODEL?: string; ASK_MODEL?: string; ASK_DAILY_LIMIT?: string; ASK_MONTHLY_BUDGET_KRW?: string; IP_HASH_SECRET?: string }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 const ai = (env: Env): AskCall => async (o) => {
@@ -82,16 +82,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const env = (locals.runtime?.env ?? {}) as Env;
   if (!hasAiKey(env)) return json({ ok: false, error: '질문 기능이 아직 준비 중이에요' }, 503);
   if (!env.DB) return json({ ok: false, error: '질문 기능이 아직 준비 중이에요' }, 503);
-  let body: { question?: unknown; website?: unknown; history?: unknown; public?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return json({ ok: false, error: '형식이 올바르지 않아요' }, 400);
-  }
+  const body = await readJson<{ question?: unknown; website?: unknown; history?: unknown; public?: unknown }>(request, 16_000);
+  if (!body || typeof body !== 'object') return json({ ok: false, error: '형식이 올바르지 않아요' }, 400);
   if (body.website) return json({ ok: false, error: '형식이 올바르지 않아요' }, 400); // 봇이 채우는 숨은 칸
   const question = typeof body.question === 'string' ? body.question.trim().slice(0, 200) : '';
   if (question.length < 2) return json({ ok: false, error: '질문을 적어 주세요' }, 400);
-  const isPublic = body.public !== false; // 공개 끄면 최근 질문 목록에 올리지 않는다
 
   const now = new Date();
   const at = now.toISOString();
@@ -101,8 +96,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const history = Array.isArray(body.history)
     ? body.history.slice(-2).map((t) => ({ q: String((t as { q?: unknown }).q ?? '').slice(0, 200), a: String((t as { a?: unknown }).a ?? '').slice(0, 600) })).filter((t) => t.q && t.a)
     : [];
+  // 공개 끄면 최근 질문 목록에 올리지 않는다. 이어지는 질문도 올리지 않는다:
+  // 앞 대화(history)는 브라우저가 보내는 값이라 꾸며낸 맥락으로 틀린 답을 만들어 공개 목록에 올릴 수 있으므로
+  const isPublic = body.public !== false && !history.length;
   const qk = await questionKey(question);
-  const ip = await sha(request.headers.get('cf-connecting-ip') ?? 'unknown');
+  const ip = await clientKey(request, env);
   const meta = async (cached: boolean, cachedAt?: string) => ({ askedCount: Math.max(1, await askedCount(env, qk, since90).catch(() => 1)), category: categoryOf(question), cached, cachedAt });
 
   // 같은 질문 답 재사용: 같은 날·같은 질문 자료 버전·이어지는 질문이 아닐 때 (AI를 부르지 않아 0원, 횟수 제한에도 안 셈)
@@ -120,21 +118,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return json({ ok: true, id, ...c, ...(await meta(true, c.at)), warn: warnOf(c) });
     }
   }
-  // 월 상한: 이번 달 물어보기 비용이 정한 금액(기본 3,000원)을 넘으면 멈춘다
-  if ((await monthCostUsd(env, month)) * 1400 >= Number(env.ASK_MONTHLY_BUDGET_KRW ?? 3000)) return json({ ok: false, error: '이번 달 질문 한도가 찼어요. 다음 달에 다시 물어봐 주세요' }, 429);
-  // 횟수 제한: 같은 IP 1시간 10번, 하루 전체 ASK_DAILY_LIMIT(기본 50)
-  const counts = await askCounts(env, ip, new Date(now.getTime() - 3600e3).toISOString(), kstDay);
-  if (counts.ipHour >= 10) return json({ ok: false, error: '질문이 너무 많아요. 잠시 뒤에 다시 물어봐 주세요' }, 429);
-  if (counts.today >= Number(env.ASK_DAILY_LIMIT ?? 50)) return json({ ok: false, error: '오늘 질문을 모두 받았어요. 내일 다시 물어봐 주세요' }, 429);
-  // 답 만들기 전에 먼저 적어 둔다 (동시에 여러 번 와도 횟수 제한에 잡히게)
+  // 상한 확인과 기록을 한 번에 (lib/ask-db.ts reserveAsk): 월 비용(기본 3,000원), 같은 IP 1시간 10번, 하루 전체 ASK_DAILY_LIMIT(기본 50)
   const id = crypto.randomUUID();
-  await logAsk(env, { id, qk, at, day: kstDay, month, ip, isPublic, cached: false });
+  const blocked = await reserveAsk(env, { id, qk, at, day: kstDay, month, ip, isPublic }, {
+    hourAgo: new Date(now.getTime() - 3600e3).toISOString(), ipHour: 10, daily: Number(env.ASK_DAILY_LIMIT ?? 50), monthUsd: Number(env.ASK_MONTHLY_BUDGET_KRW ?? 3000) / 1400,
+  });
+  if (blocked === 'month') return json({ ok: false, error: '이번 달 질문 한도가 찼어요. 다음 달에 다시 물어봐 주세요' }, 429);
+  if (blocked === 'ip') return json({ ok: false, error: '질문이 너무 많아요. 잠시 뒤에 다시 물어봐 주세요' }, 429);
+  if (blocked === 'daily') return json({ ok: false, error: '오늘 질문을 모두 받았어요. 내일 다시 물어봐 주세요' }, 429);
 
   const index = await loadIndex(env);
   if (!index) return json({ ok: false, error: '질문 자료를 준비 중이에요' }, 503);
+  // 중간에 실패해도 이미 쓴 비용은 월 상한 계산에 들어가게 바깥에서 센다
+  let costUsd = 0;
   try {
     // 하이브리드: 낱말 검색 + 의미 검색(R2 벡터, lib/ask-vector.ts). 벡터가 없거나 실패하면 낱말 검색만
-    let costUsd = 0;
     const r = await askCore(question, index, ai(env), { model: env.ASK_MODEL ?? 'gpt-5-mini', history, vector: r2Vector(env), onCost: (usd) => { costUsd += usd; } });
     const result: Result = { answer: r.answer, sources: r.sources, unverified: r.unverified, dataAt: index.generatedAt ?? null, events: r.events ?? [], notFound: Boolean(r.notFound), at };
     await Promise.all([
@@ -144,6 +142,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ]).catch(() => {});
     return json({ ok: true, id, ...result, ...(await meta(false)), warn: warnOf(result), vectorHits: r.stats.vectorHits ?? 0 });
   } catch {
+    if (costUsd > 0) await finishAsk(env, id, costUsd, null).catch(() => {});
     return json({ ok: false, error: '답을 만들지 못했어요. 잠시 뒤에 다시 시도해 주세요' }, 502);
   }
 };

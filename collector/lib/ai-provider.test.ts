@@ -154,3 +154,18 @@ test('OpenAI 잔액 없음이면 그 뒤로는 OpenAI를 부르지 않고 바로
     assert.equal(aiStats.attempts - before, 3);
   } finally { globalThis.fetch = original; }
 });
+
+test('Gemini 키 오류여도 남은 무료 모델(Workers AI)은 해 본다, 유료로는 안 넘긴다', async () => {
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    urls.push(String(url));
+    if (String(url).includes('generativelanguage')) return new Response('forbidden', { status: 403 });
+    return new Response('down', { status: 503 });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(() => callAi({ GEMINI_API_KEY: 'g', CLOUDFLARE_API_TOKEN: 't', CLOUDFLARE_ACCOUNT_ID: 'a', OPENAI_API_KEY: 'o' }, { instructions: 'x', input: 'y' }));
+    assert.ok(urls.some((u) => u.includes('cloudflare.com')), 'Workers AI를 불러야 함');
+    assert.ok(!urls.some((u) => u.includes('openai.com')), 'OpenAI는 부르지 않아야 함');
+  } finally { globalThis.fetch = original; }
+});

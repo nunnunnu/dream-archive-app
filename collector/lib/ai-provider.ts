@@ -91,11 +91,13 @@ export class AiHttpError extends Error {
 }
 
 const clean = (t: string) => t.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
-// 413: 요청 하나가 Groq 무료 등급의 분당 토큰 한도보다 큼 → 기다려도 안 되니 OpenAI로
+// 413: 요청 하나가 Groq 무료 등급의 분당 토큰 한도보다 큼 → 기다려도 안 되니 다음으로
 const retryable = (e: unknown) => !(e instanceof AiHttpError) || e.status === 408 || e.status === 409 || e.status === 413 || e.status === 429 || e.status >= 500;
+const maxPrice = () => Object.values(PRICES).reduce((a, p) => ({ input: Math.max(a.input, p.input), output: Math.max(a.output, p.output) }), { input: 0, output: 0 });
 /** 달러 비용. batch: OpenAI Batch API는 절반 값 */
 export const usageCost = (model: string, input: number, output: number, cached = 0, batch = false) => {
-  const p = PRICES[model] ?? { input: 0, output: 0 };
+  // 가격표에 없는 모델(env로 바꾼 예비 모델 등)을 0원으로 세면 월 상한이 꺼진다 → 가격표에서 가장 비싼 값으로 넉넉히 센다
+  const p = PRICES[model] ?? (/^(gpt-|o\d)/.test(model) ? maxPrice() : { input: 0, output: 0 });
   return ((input - cached) * p.input + cached * p.input * 0.1 + output * p.output) / 1_000_000 * (batch ? 0.5 : 1);
 };
 
@@ -250,11 +252,15 @@ const useWorkersAi = (env: AiEnv) => Boolean(env.CLOUDFLARE_API_TOKEN && env.CLO
 export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
   aiStats.attempts++;
   const why: string[] = [];
+  // 무료 모델이 키·형식 오류(401·403·400 등)로 실패하면 남은 무료 모델은 해 보되 유료 OpenAI로는 넘기지 않는다
+  // (키 하나가 깨졌다고 모든 호출이 조용히 유료로 바뀌어 상한까지 쓰는 일을 막는다)
+  let configError: unknown = null;
   if (env.GROQ_API_KEY) {
     try {
       return await groq(env, req);
     } catch (e) {
-      if (!retryable(e) || (!env.GEMINI_API_KEY && !useWorkersAi(env) && !env.OPENAI_API_KEY)) throw e;
+      if (!retryable(e)) configError ??= e;
+      if (!env.GEMINI_API_KEY && !useWorkersAi(env) && (configError || !env.OPENAI_API_KEY)) throw e;
       if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Groq: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
     }
   }
@@ -264,7 +270,8 @@ export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
       if (why.length) console.warn(`Groq 대신 Gemini 사용 (${why.join(' / ')})`);
       return r;
     } catch (e) {
-      if ((!useWorkersAi(env) && !env.OPENAI_API_KEY) || !(retryable(e) || !(e instanceof AiHttpError))) throw e;
+      if (!retryable(e)) configError ??= e;
+      if (!useWorkersAi(env) && (configError || !env.OPENAI_API_KEY)) throw e;
       if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Gemini: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
     }
   }
@@ -274,11 +281,13 @@ export async function callAi(env: AiEnv, req: AiRequest): Promise<AiResult> {
       if (why.length) console.warn(`Workers AI 사용 (${why.join(' / ')})`);
       return r;
     } catch (e) {
-      // 이미지·한도·장애·형식 깨짐이면 OpenAI 로
+      // 이미지·한도·장애·형식 깨짐이면 OpenAI 로 (앞의 무료 모델이 키·형식 오류였으면 그 오류로 멈춤)
       if (!env.OPENAI_API_KEY) throw e;
+      if (configError) throw configError;
       if (!(e instanceof Error && e.message.includes('건너뜀'))) why.push(`Workers AI: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
     }
   }
+  if (configError) throw configError;
   if (env.OPENAI_API_KEY) {
     // 잔액이 없으면 예비도 소용없다
     if (openaiQuotaOut()) throw new AiHttpError('openai', 429, `OpenAI 잔액 없음 (충전 전까지 부르지 않음)${why.length ? ` · ${why.join(' / ')}` : ''}`);

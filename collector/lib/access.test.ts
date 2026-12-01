@@ -47,6 +47,13 @@ test('어드민 경로와 증명 위치', () => {
   assert.equal(isAdminPath('/api/admin/reports'), true);
   assert.equal(isAdminPath('/administrator'), false);
   assert.equal(isAdminPath('/api/ask'), false);
+  // 인코딩·겹친 /·대소문자로 검사를 건너뛰지 못한다 (Astro는 풀어서 라우팅)
+  assert.equal(isAdminPath('/%61pi/admin/edits'), true);
+  assert.equal(isAdminPath('/%61dmin'), true);
+  assert.equal(isAdminPath('//api/admin/edits'), true);
+  assert.equal(isAdminPath('/API/Admin/raw'), true);
+  assert.equal(isAdminPath('/api/%E0%A4%A'), true); // 풀 수 없는 주소는 막힘 쪽으로
+  assert.equal(isAdminPath('/%EC%86%8C%EC%8B%9D'), false);
   assert.equal(tokenFrom(new Request('https://x/', { headers: { 'cf-access-jwt-assertion': 'a.b.c' } })), 'a.b.c');
   assert.equal(tokenFrom(new Request('https://x/', { headers: { cookie: 'x=1; CF_Authorization=d.e.f' } })), 'd.e.f');
 });

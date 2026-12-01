@@ -14,6 +14,7 @@ import type { Repo } from './repo.ts';
 import { SERIES_HINT_KINDS, type Report } from './reports.ts';
 import { submissionId } from './submissions.ts';
 import { topicOf } from './topics.ts';
+import { kstDay } from './time.ts';
 
 /** 제보 제목·덧붙인 말에 그룹·멤버·유닛 이름이 있는지 (있으면 AI 혼자 거절하지 않는다) */
 export function namesGroup(r: Pick<Report, 'title' | 'message'>): boolean {
@@ -106,7 +107,7 @@ export interface Judgement { relevant: boolean; sure: boolean; reason: string }
 export async function judgeRequest(repo: Repo, r: Report, now: Date) {
   const ext = r.url ? await repo.getExtraction('submission', submissionId(r.url)) : null;
   return {
-    instructions: judgePrompt(now.toISOString().slice(0, 10)), effort: 'low' as const, schema: JUDGE_SCHEMA,
+    instructions: judgePrompt(kstDay(now.toISOString())), effort: 'low' as const, schema: JUDGE_SCHEMA,
     input: [`제보 제목: ${r.title ?? ''}`, `덧붙인 말: ${r.message}`, `링크: ${r.url || '없음'}`, ext ? `링크 원문 제목: ${ext.source.title}` : ''].filter(Boolean).join('\n'),
   };
 }

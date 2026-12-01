@@ -52,9 +52,15 @@ export async function countRecentByIp(env: DbEnv, ipHash: string, since: string)
   return Number(r?.n ?? 0);
 }
 
-/** 대기 중 제보 (최신 먼저)와 그 결정 */
+/** since(한국 시간 오늘 0시) 뒤에 사이트 양식으로 들어온 제보 수 (하루 전체 상한) */
+export async function countToday(env: DbEnv, since: string): Promise<number> {
+  const r = await db(env).prepare('SELECT count(*) AS n FROM reports WHERE ip_hash IS NOT NULL AND created_at >= ?').bind(since).first<{ n: number }>();
+  return Number(r?.n ?? 0);
+}
+
+/** 대기 중 제보 (최신 먼저)와 그 결정. 스팸이 쌓여도 화면이 무거워지지 않게 최근 500건까지 */
 export async function listPending(env: DbEnv): Promise<{ reports: Report[]; decisions: Record<string, unknown> }> {
-  const { results } = await db(env).prepare("SELECT * FROM reports WHERE status = 'pending' ORDER BY created_at DESC").all<ReportRow>();
+  const { results } = await db(env).prepare("SELECT * FROM reports WHERE status = 'pending' ORDER BY created_at DESC LIMIT 500").all<ReportRow>();
   return { reports: results.map(reportFromRow), decisions: Object.fromEntries(results.filter((r) => r.decision).map((r) => [r.id, parse(r.decision)])) };
 }
 

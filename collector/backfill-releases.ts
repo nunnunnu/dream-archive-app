@@ -64,7 +64,14 @@ for (const r of releases) {
   }
 
   // 기사 (AI 해석 없이 기록만)
-  const items = await searchGoogleNews(`"${who}" "${name}" after:${after} before:${before}`).catch(() => []);
+  // 검색이 실패(429 등)하면 이 곡을 "끝남"으로 적지 않고 멈춘다 (빈 결과로 적으면 남은 곡이 모두 기사 0개로 끝남 처리된다)
+  let items: Awaited<ReturnType<typeof searchGoogleNews>>;
+  try {
+    items = await searchGoogleNews(`"${who}" "${name}" after:${after} before:${before}`);
+  } catch (err) {
+    console.log(`${r.date} ${r.song}: 기사 검색 실패 → 여기서 멈추고 다음에 이어서 (${(err as Error).message.slice(0, 80)})`);
+    break;
+  }
   const known = new Set((await repo.listArticles('2000-01-01T00:00:00Z')).map((a) => a.guid));
   const arts: ArticleRecord[] = items
     .filter((it) => !known.has(it.guid))

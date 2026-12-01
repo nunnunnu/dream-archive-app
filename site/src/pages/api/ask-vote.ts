@@ -5,12 +5,12 @@
  */
 import type { APIRoute } from 'astro';
 import { votesFor, voteOnce } from '../../lib/ask-db';
-import { sha } from '../../lib/ask-shared';
+import { clientKey } from '../../lib/ask-shared';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  const env = (locals.runtime?.env ?? {}) as { DB?: D1Database };
+  const env = (locals.runtime?.env ?? {}) as { DB?: D1Database; IP_HASH_SECRET?: string };
   if (!env.DB) return json({ ok: false, error: '아직 준비 중이에요' }, 503);
   let b: { qk?: unknown; rating?: unknown };
   try { b = await request.json(); } catch { return json({ ok: false, error: '형식이 올바르지 않아요' }, 400); }
@@ -19,7 +19,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!qk || !rating) return json({ ok: false, error: '형식이 올바르지 않아요' }, 400);
   const now = new Date();
   const day = new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
-  const ip = await sha(request.headers.get('cf-connecting-ip') ?? 'unknown');
+  const ip = await clientKey(request, env);
   const read = async () => (await votesFor(env, [qk], new Date(now.getTime() - 90 * 864e5).toISOString())).get(qk) ?? { ups: 0, downs: 0 };
   if (!(await voteOnce(env, { qk, voter: ip, day, rating, at: now.toISOString() }))) return json({ ok: false, error: '오늘은 이미 평가했어요', ...(await read()) }, 409);
   return json({ ok: true, ...(await read()) });

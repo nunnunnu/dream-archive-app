@@ -186,6 +186,8 @@ export async function submitBatch(repo: Repo, budget: Budget, now: Date): Promis
       body: JSON.stringify({ input_file_id: file.id, endpoint: '/v1/responses', completion_window: '24h', metadata: { kind } }),
     }), '배치 만들기')).json() as { id: string };
     jobs.push({ id: batch.id, createdAt: now.toISOString(), count: lines.length });
+    // 바로 적는다: 뒤 단계가 실패해도 이 배치를 "없어진 묶음"으로 보고 다시 보내지 않게 (이미 돈이 나간 결과를 거두도록)
+    await repo.putState(BATCH_JOBS, jobs);
     return batch.id;
   };
   const log: string[] = [];

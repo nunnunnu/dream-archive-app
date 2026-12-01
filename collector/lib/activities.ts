@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
  */
 import type { PublicEvent } from './consolidate.ts';
 import { GROUP } from './group.ts';
+import { kstDay } from './time.ts';
 
 export type ActivityKind = '컴백' | '팬미팅' | '콘서트·투어' | '드라마' | '예능' | '팝업' | '시상식' | '페스티벌' | '활동' | 'NCT 단체';
 export interface Activity {
@@ -342,7 +343,7 @@ export function addReleases(
   const assigned = new Set(acts.flatMap((a) => a.eventIds));
   const namesOf = (song: string) => [song.replace(/\([^)]*\)/g, ''), ...[...song.matchAll(/\(([^)]+)\)/g)].map((m) => m[1])].map(sq).filter((n) => n.length >= 3);
   const evidence = (r: { song: string; date: string }, re: RegExp) => articles.some((a) => {
-    const d = a.publishedAt.slice(0, 10);
+    const d = kstDay(a.publishedAt);
     return d >= pad(r.date, -30) && d <= pad(r.date, 30) && re.test(a.title) && namesOf(r.song).some((n) => sq(a.title).includes(n));
   });
   const preReleaseActs = new Set<Activity>();
