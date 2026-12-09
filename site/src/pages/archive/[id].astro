@@ -163,7 +163,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
                 <span class="sd">{ymd(s.date)}{s.endDate && s.endDate !== s.date ? ` – ${md(s.endDate)}` : ''}</span>
                 <span class="st">{s.time ?? ''}</span>
                 <span class="sk"><span class="dot" style={`--c:var(--k-${s.kind.replace(/\s/g, '')})`}></span>{s.kind}</span>
-                <span class="sn">{s.step.includes(s.title) ? s.step : <>{s.title} <em>· {s.step}</em></>}</span>
+                <span class="sn" data-ko={s.titleKo}>{s.step.includes(s.title) ? s.step : <>{s.title} <em>· {s.step}</em></>}</span>
                 {s.url && <a class="sl" href={s.url} target="_blank" rel="noopener">출처 ↗</a>}
               </div>
             ))}
@@ -181,7 +181,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
         {era.official.map((v) => (
           <a class="vcard" href={v.url} target="_blank" rel="noopener">
             <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-            <b>{short(v.title)}</b><small>{ymd(v.date)}</small>
+            <b data-ko={v.titleKo}>{short(v.title)}</b><small>{ymd(v.date)}</small>
           </a>
         ))}
       </div>
@@ -199,7 +199,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
             {g.videos.map((v) => (
               <a class="vcard" href={v.url} target="_blank" rel="noopener">
                 <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-                <b>{short(v.title)}</b><small>{v.channel} · {ymd(v.date)}</small>
+                <b data-ko={v.titleKo}>{short(v.title)}</b><small>{v.channel} · {ymd(v.date)}</small>
               </a>
             ))}
           </div>
@@ -219,7 +219,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
             {s.videos.slice(0, STAGE_PREVIEW).map((v) => (
               <a class="vcard light-card" href={v.url} target="_blank" rel="noopener">
                 <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-                <b>{short(v.title).slice(0, 40)}</b><small>{ymd(v.date)}</small>
+                <b data-ko={v.titleKo}>{short(v.title).slice(0, 40)}</b><small>{ymd(v.date)}</small>
               </a>
             ))}
           </div>
@@ -229,7 +229,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
                 {s.videos.slice(STAGE_PREVIEW).map((v) => (
                   <a class="vcard light-card" href={v.url} target="_blank" rel="noopener">
                 <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-                <b>{short(v.title).slice(0, 40)}</b><small>{ymd(v.date)}</small>
+                <b data-ko={v.titleKo}>{short(v.title).slice(0, 40)}</b><small>{ymd(v.date)}</small>
               </a>
                 ))}
               </div>
@@ -249,7 +249,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
                 {f.videos.map((v) => (
                   <a class="vcard light-card" href={v.url} target="_blank" rel="noopener">
                 <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-                <b>{short(v.title).slice(0, 40)}</b><small>{ymd(v.date)}</small>
+                <b data-ko={v.titleKo}>{short(v.title).slice(0, 40)}</b><small>{ymd(v.date)}</small>
               </a>
                 ))}
               </div>
@@ -272,7 +272,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
             {g.videos.slice(0, OWN_PREVIEW).map((v) => (
               <a class="vcard" href={v.url} target="_blank" rel="noopener">
                 <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-                <b>{short(v.title)}</b><small>{ymd(v.date)}</small>
+                <b data-ko={v.titleKo}>{short(v.title)}</b><small>{ymd(v.date)}</small>
               </a>
             ))}
           </div>
@@ -283,7 +283,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
                 {g.videos.slice(OWN_PREVIEW).map((v) => (
                   <a class="vcard" href={v.url} target="_blank" rel="noopener">
                     <span class="thumb"><img src={v.thumb} alt="" loading="lazy" /></span>
-                    <b>{short(v.title)}</b><small>{ymd(v.date)}</small>
+                    <b data-ko={v.titleKo}>{short(v.title)}</b><small>{ymd(v.date)}</small>
                   </a>
                 ))}
               </div>
@@ -305,7 +305,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
             {g.videos.slice(0, 12).map((v) => (
               <a class="scard" href={v.url} target="_blank" rel="noopener">
                 <span class="sthumb"><img src={v.thumb.replace('mqdefault', 'hqdefault')} alt="" loading="lazy" /></span>
-                <b>{short(v.title)}</b><small>{md(v.date)}</small>
+                <b data-ko={v.titleKo}>{short(v.title)}</b><small>{md(v.date)}</small>
               </a>
             ))}
           </div>
@@ -315,7 +315,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
                 {g.videos.slice(12).map((v) => (
                   <a class="scard" href={v.url} target="_blank" rel="noopener">
                     <span class="sthumb"><img src={v.thumb.replace('mqdefault', 'hqdefault')} alt="" loading="lazy" /></span>
-                    <b>{short(v.title)}</b><small>{md(v.date)}</small>
+                    <b data-ko={v.titleKo}>{short(v.title)}</b><small>{md(v.date)}</small>
                   </a>
                 ))}
               </div>
@@ -334,8 +334,8 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
         {era.outside.map((o) => (
           <a class="vcard" href={o.url} target="_blank" rel="noopener">
             <span class={`thumb${o.thumb ? '' : ' no-thumb'}`}>{o.thumb ? <img src={o.thumb} alt="" loading="lazy" /> : <em>{o.title.slice(0, 18)}</em>}</span>
-            <b>{o.title}</b>
-            <small>{o.sub} · {o.members.length ? o.members.join('·') : '단체'} · {md(o.date)}</small>
+            <b data-ko={o.titleKo}>{o.title}</b>
+            <small><span data-ko={o.subKo}>{o.sub}</span> · {o.members.length ? o.members.join('·') : '단체'} · {md(o.date)}</small>
           </a>
         ))}
       </div>
@@ -347,7 +347,7 @@ const totalSec = tracks.reduce((n, t) => n + t.sec, 0);
       <div class="section-head"><h2>기사</h2><span class="note">관련 기사 {era.news!.length}개</span></div>
       <div class="card news-list">
         {era.news!.map((n) => (
-          <a class="news-row" href={n.url} target="_blank" rel="noopener"><span>{ymd(n.date)}</span><b>{n.title}</b><small>{n.publisher}</small></a>
+          <a class="news-row" href={n.url} target="_blank" rel="noopener"><span>{ymd(n.date)}</span><b data-ko={n.titleKo}>{n.title}</b><small>{n.publisher}</small></a>
         ))}
       </div>
     </div>

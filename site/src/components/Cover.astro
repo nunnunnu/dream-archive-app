@@ -1,25 +1,32 @@
 ---
-// 활동 표지: 유튜브 썸네일이 있으면 그 위에 제목, 없으면 색 그라데이션 + 제목 (공식 이미지는 다시 올리지 않는다)
+// 활동 표지(16:9): 유튜브 썸네일이 있으면 사진만, 없으면 색 그라데이션 + 제목 (공식 이미지는 다시 올리지 않는다)
 interface Props { title: string; sub?: string; cover: { from: string; to: string; text: string }; size?: 'lg' | 'md'; image?: string }
 const { title, sub, cover, size = 'md', image } = Astro.props;
+// 큰 표지는 mqdefault(320×180)가 흐릿해서 hqdefault(480×360)를 쓴다. hqdefault는 16:9 영상 위아래에 검은 띠가 있어
+// 16:9 칸에 꽉 채우면(cover) 띠만 정확히 잘린다
+const hq = size === 'lg' && image ? image.replace(/(i\.ytimg\.com\/vi\/[^/]+\/)mqdefault\.jpg$/, '$1hqdefault.jpg') : image;
+const fill = hq !== image;
 ---
 <div class={`cover cover-${size}${image ? ' has-img' : ''}`} style={`--from:${cover.from};--to:${cover.to};--ink:${cover.text}`}>
-  {image ? <><img class="cover-bg" src={image} alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" /><img class="cover-img" src={image} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.remove('has-img'); this.previousElementSibling?.remove(); this.remove()" /></> : <div class="cover-glow"></div>}
+  {image ? <><img class="cover-bg" src={hq} alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" /><img class={`cover-img${fill ? ' fill' : ''}`} src={hq} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.remove('has-img'); this.previousElementSibling?.remove(); this.remove()" /></> : <div class="cover-glow"></div>}
   <div class="cover-text">
     <strong>{title}</strong>
     {sub && <small>{sub}</small>}
   </div>
 </div>
 <style>
-  .cover { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--from) 35%, var(--to)) 0%, var(--to) 55%); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25); }
-  /* 썸네일은 잘라서 채우지 않고 비율 그대로(contain), 남는 곳은 같은 사진을 흐리게 깐 배경 (소식 카드와 같은 방식) */
+  /* 유튜브 썸네일(16:9)에 맞춘 가로 표지: 세로 칸에 넣으면 위아래가 흐린 배경으로 비었음 */
+  .cover { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--from) 35%, var(--to)) 0%, var(--to) 55%); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25); }
+  /* 썸네일은 잘라서 채우지 않고 비율 그대로(contain), 비율이 다른 사진만 남는 곳을 같은 사진을 흐리게 깐 배경으로 */
   .cover img { position: absolute; inset: 0; width: 100%; height: 100%; }
   .cover-bg { object-fit: cover; filter: blur(16px) brightness(0.7); transform: scale(1.25); }
   .cover-img { object-fit: contain; }
-  .cover.has-img::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--to) 85%, transparent) 100%); }
+  .cover-img.fill { object-fit: cover; }
+  /* 사진이 있으면 제목은 카드 옆·아래에 이미 있으니 사진 위에는 쓰지 않는다 */
+  .cover.has-img .cover-text { display: none; }
   .cover-glow { position: absolute; inset: -30% -30% auto auto; width: 90%; aspect-ratio: 1; background: radial-gradient(circle, var(--from) 0%, transparent 65%); opacity: 0.7; }
   .cover-text { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 4px; z-index: 1; }
-  .cover-text strong { color: var(--ink); font-size: 22px; line-height: 1.05; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
+  .cover-text strong { color: var(--ink); font-size: 18px; line-height: 1.05; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
   .cover-text small { color: #fff; opacity: 0.85; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
   .cover-lg .cover-text strong { font-size: 30px; }
 </style>

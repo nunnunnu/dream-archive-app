@@ -14,7 +14,7 @@ import { callModel, hasLlmKey } from './lib/llm.ts';
 import { JsonRepo } from './lib/repo.ts';
 import { ROOT } from './lib/store.ts';
 
-const UA = 'dream-archive-bot/1.0 (+https://dream-archive.pages.dev; weekly schedule check)';
+const UA = 'dream-archive-bot/1.0 (+https://dreamlog.kro.kr; weekly schedule check)';
 const cfg = JSON.parse(readFileSync(join(ROOT, 'config', 'namu.json'), 'utf8')) as { intervalDays: number; pages: { title: string; member?: string }[] };
 const repo = new JsonRepo();
 const now = new Date();

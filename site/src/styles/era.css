@@ -6,7 +6,7 @@
 .jump a { color: var(--sub); }
 
 .hero { background: var(--dark); color: #fff; padding: 40px 0; }
-.hero-in { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; align-items: center; }
+.hero-in { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 40px; align-items: center; }
 .tags { display: flex; gap: 6px; margin-bottom: 12px; }
 .tag { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: #2a2a2a; color: #ddd; }
 .tag.lime { background: var(--accent); color: var(--accent-ink); }
@@ -66,7 +66,8 @@ section.dark .note { color: #9a9a9a; }
 .more-list summary::-webkit-details-marker { display: none; }
 
 @media (max-width: 900px) {
-  .hero-in { grid-template-columns: 140px minmax(0, 1fr); gap: 20px; }
+  .hero-in { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .hero-cover { max-width: 420px; }
   .hero h1 { font-size: 30px; }
   .facts { grid-template-columns: 1fr; }
   .facts div, .facts div:nth-child(2), .facts div:last-child { border-right: 0; padding-left: 0; border-bottom: 1px solid #333; }

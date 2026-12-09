@@ -23,6 +23,7 @@
 import { addTrackMvs, attachTracklists } from './lib/tracklist.ts';
 import { checkVertical } from './lib/verticalShorts.ts';
 import { assignStories } from './lib/stories.ts';
+import { loadTranslator, translateMissing, translatingRepo } from './lib/translate.ts';
 import { leadsWithGroup } from './lib/publish.ts';
 import { stripBroadcaster } from './lib/broadcasters.ts';
 import { chromium } from 'playwright';
@@ -83,7 +84,10 @@ const fast = process.argv.includes('--fast');
 const NEWS_DAYS = arg('news-days', 2);
 const COMMUNITY_PAGES = arg('community-pages', 1);
 
-const repo = new JsonRepo();
+// 내보낼 때 외국어 제목에 번역(titleKo)을 붙인다 (collector/lib/translate.ts)
+const baseRepo = new JsonRepo();
+const translator = await loadTranslator(baseRepo);
+const repo = translatingRepo(baseRepo, translator);
 const now = new Date();
 const p = toKstParts(now);
 const today = kstDate(p.year, p.month, p.day);
@@ -249,6 +253,10 @@ async function consolidateAndPublish(): Promise<{ events: PublicEvent[]; pending
   for (const x of changes.changed) console.log(`  ~ ${x.title} · ${x.step}: ${x.from} → ${x.to}`);
   const active = tracked.filter((t) => t.status === 'active');
   if (active.length) console.log(`추적 중인 고정 출연: ${active.map((t) => `${t.title}(${t.weekdays.join('')} ${t.time ?? '시간?'}${t.episodes ? `, ${t.episodes}부작` : ''})`).join(', ')}`);
+  // 이번에 내보낸 외국어 제목 중 번역이 없는 것 → 번역해 두면 다음 실행부터 붙는다
+  const translated = await translateMissing(baseRepo, translator, budget);
+  if (translated || translator.missing.size) console.log(`제목 번역 ${translated}개 (번역 기다리는 제목 ${Math.max(0, translator.missing.size - translated)}개)`);
+  translator.missing.clear();
   return { events, pending, rumors, review };
 }
 

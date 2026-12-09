@@ -2,6 +2,9 @@
  * 사이트 잠금(SITE_LOCK=1, wrangler.toml): 어드민에 로그인한 브라우저(CF_Authorization 쿠키)만 볼 수 있고 나머지는 "잠시 닫혀 있어요".
  * Grok 제보 받기(/api/report)와 중복 확인용 일정 검색(/api/events/search, 맞는 일정 최대 20개)은 연다. 로그인 쿠키는 Access가 걸린 dream-archive.pages.dev 에만 생기니 볼 때는 그 주소로.
  *
+ * ADMIN_HOST_ONLY=1: ADMIN_HOST(pages.dev)·미리보기 주소는 어드민 전용. 일반 방문은 403으로 막는다 (공개 주소는 dreamlog.kro.kr)
+ * (어드민 경로, 로그인한 운영자, 제보 받기·일정 검색은 그대로 둔다).
+ *
  * 어드민(/admin, /api/admin/*)은 Cloudflare Access 로그인을 거친 요청만 통과시킨다.
  * Access가 앞에서 막아 주지만, 설정이 빠지거나 틀려도 데이터가 열리지 않게 여기서 증명을 한 번 더 확인한다.
  */
@@ -19,10 +22,20 @@ const locked = (api: boolean) => new Response(api ? JSON.stringify({ ok: false, 
   status: 503, headers: { 'content-type': api ? 'application/json; charset=utf-8' : 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'retry-after': '3600' },
 });
 
+// pages.dev 주소(미리보기 <해시>.dream-archive.pages.dev 포함)인지
+const onAdminHost = (host: string, adminHost: string) => host === adminHost || host.endsWith(`.${adminHost}`);
+
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const url = new URL(ctx.request.url);
   const path = url.pathname;
+  const env = ctx.locals.runtime?.env;
   if (!isAdminPath(path)) {
+    const adminHost = env?.ADMIN_HOST?.trim();
+    if (env?.ADMIN_HOST_ONLY === '1' && adminHost && onAdminHost(url.hostname, adminHost) && !LOCK_OPEN.has(path)) {
+      const cfg = accessConfig(env);
+      const admin = cfg && 'email' in (await checkAccess(tokenFrom(ctx.request), cfg));
+      if (!admin) return deny('접근할 수 없는 주소예요', path.startsWith('/api/') || path.startsWith('/data/'));
+    }
     if (ctx.locals.runtime?.env?.SITE_LOCK === '1' && !LOCK_OPEN.has(path)) {
       const cfg = accessConfig(ctx.locals.runtime?.env);
       const ok = cfg && 'email' in (await checkAccess(tokenFrom(ctx.request), cfg));

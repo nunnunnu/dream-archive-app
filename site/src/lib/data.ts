@@ -92,7 +92,7 @@ export async function loadPublic<T>(locals: Locals, path: string, fallback: T): 
   return (out ?? fallback) as T;
 }
 
-export interface EraVideo { id: string; title: string; url: string; thumb: string; date: string; channel: string; members: string[]; group?: string }
+export interface EraVideo { id: string; title: string; titleKo?: string; url: string; thumb: string; date: string; channel: string; members: string[]; group?: string }
 export type GuideType = '투표' | '앨범 구매' | '응모·신청' | '예매' | '라디오';
 export interface GuideItem { id: string; type: GuideType; title: string; start: string; startTime: string | null; due: string; dueTime: string | null; source: string; auto: boolean; url?: string; openEnded?: boolean; check?: boolean }
 export interface EraPage {
@@ -116,7 +116,7 @@ export interface EraPage {
   fancams?: { member: string; videos: EraVideo[] }[];
   related?: (EraVideo & { group: string })[];
   own: EraVideo[];
-  outside: { date: string; title: string; sub: string; members: string[]; url?: string; thumb?: string }[];
+  outside: { date: string; title: string; titleKo?: string; sub: string; subKo?: string; members: string[]; url?: string; thumb?: string }[];
 }
 export type EraSummary = { guideCount?: number } & Omit<EraPage, 'guide' | 'official' | 'stages' | 'fancams' | 'related' | 'own' | 'shorts' | 'outside' | 'timeline' | 'schedule' | 'ownGroups' | 'news'>;
 
@@ -135,7 +135,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** 그룹 이름 표기 변형 정규식 (띄어쓰기 유연) */
 export const groupNameRe = (c: SiteConfig) => new RegExp(c.group.nameVariants.map((n) => esc(n).replace(/\s+/g, '\\s*')).join('|'), 'gi');
 
-export interface SeriesVideo { id: string; title: string; url: string; thumb: string; date: string; ep: number | null; members: string[]; short?: true }
+export interface SeriesVideo { id: string; title: string; titleKo?: string; url: string; thumb: string; date: string; ep: number | null; members: string[]; short?: true }
 export interface SeriesPage {
   id: string; type: string; name: string; count: number; from: string; to: string; thumb?: string; members: string[];
   seasons: { name: string; videos: SeriesVideo[] }[];

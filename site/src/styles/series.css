@@ -63,7 +63,7 @@
 @media (max-width: 520px) { .ep-rows a { grid-template-columns: 1fr; } .ep-rows time { grid-row: auto; } }
 
 .act-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
-.act-card { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 14px; padding: 12px; text-decoration: none; align-items: center; }
+.act-card { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 14px; padding: 12px; text-decoration: none; align-items: center; }
 .act-card b { display: block; font-size: 16px; margin: 4px 0 2px; }
 .act-card small { color: var(--sub); font-size: 12px; }
 
