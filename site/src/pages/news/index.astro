@@ -8,6 +8,7 @@
  */
 import Base from '../../layouts/Base.astro';
 import { loadPublic } from '../../lib/data';
+import { memberName, ui } from '../../i18n/ui';
 import '../../styles/series.css';
 
 type Topic = '공항' | '광고' | '브랜드·화보' | '차트';
@@ -15,6 +16,8 @@ interface FeedItem {
   type: 'weverse-notice' | 'news' | 'youtube' | 'sns'; reported?: boolean; title: string; url: string; publishedAt: string; publisher?: string;
   members: string[]; topic?: Topic; image?: string; duration?: number; live?: boolean; ai?: boolean;
 }
+const lang = Astro.locals.lang;
+const t = ui(lang);
 const { items } = await loadPublic<{ items: FeedItem[] }>(Astro.locals, 'feed.json', { items: [] });
 const now = Date.now();
 const nowIso = new Date(now).toISOString();
@@ -26,9 +29,9 @@ const day = (iso: string) => kst(iso).slice(0, 10);
 const hm = (iso: string) => kst(iso).slice(11, 16);
 const today = day(nowIso);
 const yesterday = day(new Date(now - 864e5).toISOString());
-const WD = ['일', '월', '화', '수', '목', '금', '토'];
-const mdw = (d: string) => `${d.slice(5, 7)}.${d.slice(8, 10)} (${WD[new Date(`${d}T00:00:00Z`).getUTCDay()]})`;
-const dayLabel = (d: string) => (d === today ? ['오늘', mdw(d)] : d === yesterday ? ['어제', mdw(d)] : [mdw(d), '']);
+const wdFmt = new Intl.DateTimeFormat(lang ?? 'ko', { timeZone: 'UTC', weekday: 'short' });
+const mdw = (d: string) => `${d.slice(5, 7)}.${d.slice(8, 10)} (${wdFmt.format(new Date(`${d}T00:00:00Z`))})`;
+const dayLabel = (d: string) => (d === today ? [t('c.today'), mdw(d)] : d === yesterday ? [t('n.yesterday'), mdw(d)] : [mdw(d), '']);
 const clean = (t: string) => t.replace(/\s+-\s+[^-]{1,24}$/, '').replace(/\s+#\S+/g, '').trim() || t;
 const ytId = (url: string) => url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)?.[1];
 
@@ -38,17 +41,19 @@ const KIND_OF = (i: FeedItem) => (i.topic === '브랜드·화보' ? '화보' : i
 const KINDS = ['AI 제보', '제보', 'SNS', '영상', '공지', '차트', '화보', '광고', '공항'];
 const kindCount = (k: string) => all.filter((i) => KIND_OF(i) === k).length;
 const kindsShown = KINDS.filter((k) => kindCount(k) > 0);
+const KIND_KEY = { 'AI 제보': 'n.k.ai', 제보: 'n.k.report', SNS: 'n.k.sns', 영상: 'n.k.video', 공지: 'n.k.notice', 차트: 'n.k.chart', 화보: 'n.k.photo', 광고: 'n.k.ad', 공항: 'n.k.airport' } as const;
+const kindName = (k: string) => (k in KIND_KEY ? t(KIND_KEY[k as keyof typeof KIND_KEY]) : k);
 const BADGE: Record<string, string> = { 'AI 제보': 'ai', 제보: 'report', SNS: 'sns', 영상: 'video', 공지: 'notice', 차트: 'chart', 화보: 'photo', 광고: 'ad', 공항: 'airport' };
 
 // 출처: 아이콘 종류와 이름 ("제보 · X", "NCT DREAM", "위버스 공지")
-const SITES: [RegExp, string, string][] = [[/(^|\.)(x|twitter)\.com$/, 'X', 'x'], [/instagram\.com$/, 'Instagram', 'ig'], [/(youtube\.com|youtu\.be)$/, 'YouTube', 'yt'], [/weibo\.(com|cn)$/, 'Weibo', 'wb'], [/weverse\.io$/, '위버스', 'wv'], [/(douyin|tiktok)\.com$/, 'TikTok', 'tt']];
+const SITES: [RegExp, string, string][] = [[/(^|\.)(x|twitter)\.com$/, 'X', 'x'], [/instagram\.com$/, 'Instagram', 'ig'], [/(youtube\.com|youtu\.be)$/, 'YouTube', 'yt'], [/weibo\.(com|cn)$/, 'Weibo', 'wb'], [/weverse\.io$/, 'Weverse', 'wv'], [/(douyin|tiktok)\.com$/, 'TikTok', 'tt']];
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^(www|m)\./, ''); } catch { return ''; } };
 const srcOf = (i: FeedItem) => {
   const host = hostOf(i.url);
   const site = SITES.find(([re]) => re.test(host));
   const icon = i.type === 'weverse-notice' ? 'wv' : site?.[2] ?? 'etc';
   const letter = (site?.[1] ?? host).slice(0, 1).toUpperCase();
-  const name = i.type === 'weverse-notice' ? '위버스 공지' : i.reported ? `${i.ai ? 'AI 제보' : '제보'} · ${site?.[1] ?? host}` : (i.publisher ?? site?.[1] ?? host);
+  const name = i.type === 'weverse-notice' ? t('c.src.weverseNotice') : i.reported ? `${kindName(i.ai ? 'AI 제보' : '제보')} · ${site?.[1] ?? host}` : (i.publisher ?? site?.[1] ?? host);
   return { icon, letter, name, site: site?.[1] ?? host };
 };
 const memberOrder = ['런쥔', '제노', '해찬', '재민', '천러', '지성'];
@@ -62,37 +67,37 @@ const noTime = (i: FeedItem) => Boolean(i.reported) && i.publishedAt.endsWith('T
 const yymmdd = (iso: string) => kst(iso).slice(2, 10).replace(/-/g, '.');
 const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
 ---
-<Base title="소식" current="news">
+<Base title={t('n.title')} current="news">
   <main class="wrap nf" data-news>
     <header class="nf-hero">
       <div>
-        <p class="eyebrow">NEWS · 소식</p>
-        <h1>요즘 <mark>드림 소식</mark></h1>
-        <p class="lead">SNS와 제보는 글로 읽고 영상은 목록 안에서 바로 볼 수 있어요.</p>
+        <p class="eyebrow">NEWS{lang && lang !== 'ko' ? '' : ' · 소식'}</p>
+        <h1>{t('n.h1a')}<mark>{t('n.h1b')}</mark></h1>
+        <p class="lead">{t('n.lead')}</p>
       </div>
       <div class="nf-side">
         <dl class="nf-stats">
-          <div><dt>{kindCount('영상')}</dt><dd>영상</dd></div>
-          <div><dt>{kindCount('SNS') + kindCount('제보') + kindCount('AI 제보')}</dt><dd>SNS·제보</dd></div>
-          <div><dt>{kindCount('공지')}</dt><dd>공지</dd></div>
-          <div><dt>{kindCount('화보') + kindCount('광고')}</dt><dd>화보·광고</dd></div>
+          <div><dt>{kindCount('영상')}</dt><dd>{t('n.k.video')}</dd></div>
+          <div><dt>{kindCount('SNS') + kindCount('제보') + kindCount('AI 제보')}</dt><dd>{t('n.stat.sns')}</dd></div>
+          <div><dt>{kindCount('공지')}</dt><dd>{t('n.k.notice')}</dd></div>
+          <div><dt>{kindCount('화보') + kindCount('광고')}</dt><dd>{t('n.stat.photo')}</dd></div>
         </dl>
-        <p class="nf-range">최근 60일 {all.length}건 · {firstDay.slice(5).replace('-', '.')} – {today.slice(5).replace('-', '.')}{upcoming.length > 0 && ` · 예정 ${upcoming.length}건`}</p>
+        <p class="nf-range">{t('n.range', { n: all.length })} · {firstDay.slice(5).replace('-', '.')} – {today.slice(5).replace('-', '.')}{upcoming.length > 0 && ` · ${t('n.upcomingN', { n: upcoming.length })}`}</p>
       </div>
     </header>
 
     <div class="nf-filter" data-filters>
-      <div class="chips" data-group="kind"><button aria-pressed="true" data-v="">전체</button>{kindsShown.map((k) => <button aria-pressed="false" data-v={k}>{k} <span>{kindCount(k)}</span></button>)}</div>
+      <div class="chips" data-group="kind"><button aria-pressed="true" data-v="">{t('c.all')}</button>{kindsShown.map((k) => <button aria-pressed="false" data-v={k}>{kindName(k)} <span>{kindCount(k)}</span></button>)}</div>
       <span class="div"></span>
-      <div class="chips mem" data-group="member">{members.map((m) => <button class={mc(m)} aria-pressed="false" data-v={m}>{m}</button>)}</div>
-      <span class="sort">● 최신순</span>
+      <div class="chips mem" data-group="member">{members.map((m) => <button class={mc(m)} aria-pressed="false" data-v={m}>{memberName(lang, m)}</button>)}</div>
+      <span class="sort">● {t('n.latest')}</span>
     </div>
 
     <div class="nf-body" data-pv-root data-pv-mode="side" data-pv-start="none">
       <div class="nf-main">
         {upcoming.length > 0 && (
           <section class="nf-up" data-upcoming>
-            <h2>예정 <span>{upcoming.length}건</span></h2>
+            <h2>{t('n.upcoming')} <span>{t('n.count', { n: upcoming.length })}</span></h2>
             <div class="up-row">
               {upcoming.map((i) => {
                 const s = srcOf(i);
@@ -113,7 +118,7 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
           const [main, sub] = dayLabel(d);
           return (
             <section class="nf-day" data-day data-extra-day={di >= SHOW_DAYS ? '' : undefined} hidden={di >= SHOW_DAYS}>
-              <header><h2>{main}{sub && <small>{sub}</small>}</h2><span><span data-day-count>{rows.length}</span>건</span></header>
+              <header><h2>{main}{sub && <small>{sub}</small>}</h2><span set:html={t('n.count', { n: `<span data-day-count>${rows.length}</span>` })} /></header>
               <ul>
                 {rows.map((i) => {
                   const k = KIND_OF(i);
@@ -123,11 +128,11 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
                     <p class="nf-meta">
                       <i class={`si si-${s.icon}`} aria-hidden="true">{s.icon === 'etc' ? s.letter : ''}</i>
                       <b>{s.name}</b>{!noTime(i) && <time>{hm(i.publishedAt)}</time>}
-                      <span class={`badge b-${BADGE[k]}`}>{k}</span>
+                      <span class={`badge b-${BADGE[k]}`}>{kindName(k)}</span>
                       {i.live && <span class="badge b-live">LIVE</span>}
                     </p>
                   );
-                  const chips = <p class="mrow">{isGroup(i.members) ? <span class="mchip mg">단체</span> : i.members.map((m) => <span class={`mchip ${mc(m)}`}>{m}</span>)}</p>;
+                  const chips = <p class="mrow">{isGroup(i.members) ? <span class="mchip mg">{t('c.group')}</span> : i.members.map((m) => <span class={`mchip ${mc(m)}`}>{memberName(lang, m)}</span>)}</p>;
                   return (
                     <li class="nf-row-filter" data-kind={k} data-members={i.members.join(',')}>
                       {yt
@@ -155,12 +160,12 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
             </section>
           );
         })}
-        <p class="empty" data-none hidden>조건에 맞는 소식이 없어요.</p>
-        {days.length > SHOW_DAYS && <div class="more-wrap"><button type="button" class="more" data-more>이전 소식 더 보기</button></div>}
+        <p class="empty" data-none hidden>{t('n.none')}</p>
+        {days.length > SHOW_DAYS && <div class="more-wrap"><button type="button" class="more" data-more>{t('n.more')}</button></div>}
 
         <section class="nf-info card">
-          <b>내려야 할 소식이 있나요?</b>
-          <p>본문은 옮기지 않고 제목과 링크만 모아요. 내려야 할 항목이 있으면 <a href="/report/">제보</a>로 알려 주세요. 빠진 소식은 <a href="/report/?type=news">소식 알려주기</a>로 보내 주세요.</p>
+          <b>{t('n.info.title')}</b>
+          <p set:html={t('n.info.body')} />
         </section>
       </div>
       <aside class="pv-panel card" data-pv-panel aria-live="polite"></aside>

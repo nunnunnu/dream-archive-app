@@ -2,59 +2,63 @@
 import Base from '../layouts/Base.astro';
 import '../styles/schedule.css';
 import { loadSite } from '../lib/data';
+import { memberName, ui } from '../i18n/ui';
 
 const members = (await loadSite(Astro.locals)).members;
+const lang = Astro.locals.lang;
+const t = ui(lang);
 ---
-<Base title="일정" current="schedule">
+<Base title={t('s.title')} current="schedule" uiKeys={['s.', 'kind.', 'tz.']}>
   <div class="filters">
     <div class="wrap">
-      <div class="filter-row"><span class="filter-label">멤버</span><div class="chips" id="who"></div></div>
-      <div class="filter-row"><span class="filter-label">유형</span><div class="chips" id="kinds"></div></div>
+      <div class="filter-row"><span class="filter-label">{t('s.members')}</span><div class="chips" id="who"></div></div>
+      <div class="filter-row"><span class="filter-label">{t('s.kinds')}</span><div class="chips" id="kinds"></div></div>
     </div>
   </div>
 
   <main class="wrap">
     <p class="eyebrow">SCHEDULE</p>
     <div class="section-head">
-      <h2>다가오는 일정</h2>
+      <h2>{t('s.upcoming')}</h2>
       <span class="note" id="upcoming-note"></span>
     </div>
     <div class="upcoming" id="upcoming">{Array.from({ length: 3 }, () => <div class="skel skel-card"><i class="skel-line w40"></i><i class="skel-line w80"></i><i class="skel-line w60"></i></div>)}</div>
 
     <p class="eyebrow">CALENDAR</p>
     <div class="section-head">
-      <h2>월간 일정</h2>
+      <h2>{t('s.monthly')}</h2>
+      <span class="note" id="tz-note"></span>
       
     </div>
 
     <div class="cal-bar">
-      <div class="seg" role="group" aria-label="캘린더 선택" id="cal-switch">
-        <button data-cal="공식" aria-pressed="true"><b>공식 일정</b><span>드림이 나오는 일정</span></button>
-        <button data-cal="참여" aria-pressed="false"><b>참여 일정</b><span>예약·티켓팅·인증·신청</span></button>
-        <button data-cal="전체" aria-pressed="false"><b>전체</b></button>
+      <div class="seg" role="group" aria-label={t('s.calPick')} id="cal-switch">
+        <button data-cal="공식" aria-pressed="true"><b>{t('s.cal.official')}</b><span>{t('s.cal.officialSub')}</span></button>
+        <button data-cal="참여" aria-pressed="false"><b>{t('s.cal.part')}</b><span>{t('s.cal.partSub')}</span></button>
+        <button data-cal="전체" aria-pressed="false"><b>{t('c.all')}</b></button>
       </div>
       <details class="subscribe">
-        <summary>캘린더 구독</summary>
+        <summary>{t('s.sub')}</summary>
         <div class="subscribe-menu card">
-          <p>휴대폰·구글 캘린더에 추가하면 새 일정이 자동으로 들어와요.</p>
-          <a href="/calendar/official.ics">공식 일정</a>
-          <a href="/calendar/participate.ics">참여 일정</a>
-          <a href="/calendar/all.ics">전체 일정</a>
+          <p>{t('s.sub.desc')}</p>
+          <a href="/calendar/official.ics">{t('s.cal.official')}</a>
+          <a href="/calendar/participate.ics">{t('s.cal.part')}</a>
+          <a href="/calendar/all.ics">{t('s.sub.all')}</a>
           <div class="sub-members">
-            {members.map((m) => <a href={`/calendar/${m.slug}.ics`}>{m.name}</a>)}
+            {members.map((m) => <a href={`/calendar/${m.slug}.ics`}>{memberName(lang, m.name)}</a>)}
           </div>
         </div>
       </details>
     </div>
 
     <div class="cal-layout">
-      <section class="card cal-card" aria-label="월간 달력">
+      <section class="card cal-card" aria-label={t('s.calendar')}>
         <div class="cal-head">
-          <button class="nav-btn" id="prev" aria-label="이전 달">‹</button>
+          <button class="nav-btn" id="prev" aria-label={t('s.prev')}>‹</button>
           <h3 id="month-title"><i class="skel-line w120 inline"></i></h3>
-          <button class="nav-btn" id="next" aria-label="다음 달">›</button>
-          <button class="today-btn" id="today">오늘</button>
-          <label class="winners" id="winners-wrap" hidden><input type="checkbox" id="winners" /> 당첨자 안내도 보기</label>
+          <button class="nav-btn" id="next" aria-label={t('s.next')}>›</button>
+          <button class="today-btn" id="today">{t('c.today')}</button>
+          <label class="winners" id="winners-wrap" hidden><input type="checkbox" id="winners" /> {t('s.winners')}</label>
         </div>
         <div class="cal-grid" id="grid">{Array.from({ length: 35 }, () => <div class="skel skel-day"><i class="skel-line w30"></i><i class="skel-line w80"></i></div>)}</div>
         <div class="legend" id="legend"></div>

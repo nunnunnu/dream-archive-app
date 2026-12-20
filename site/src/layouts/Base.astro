@@ -2,7 +2,7 @@
 import '../styles/global.css';
 import { loadSite } from '../lib/data';
 import { ALT_LABEL, HTML_LANG, LANG_LABEL, LANGS } from '../lib/i18n';
-import { ui } from '../i18n/ui';
+import { ui, uiSubset } from '../i18n/ui';
 const cfg = await loadSite(Astro.locals);
 const groupName = cfg.group.name;
 // 로고 글자: 상위 그룹 이름을 뗀 첫 글자 (NCT DREAM → D)
@@ -15,8 +15,10 @@ interface Props {
   noindex?: boolean;
   /** 'dark': 헤더까지 어두운 화면 (응원법 게임 플레이) */
   theme?: 'dark';
+  /** 브라우저 스크립트가 쓰는 화면 문구의 키 앞부분 (예: ['s.', 'kind.']). 멤버 이름(m.)·공통(c.)은 늘 들어감 */
+  uiKeys?: string[];
 }
-const { title, current, noindex, theme } = Astro.props;
+const { title, current, noindex, theme, uiKeys } = Astro.props;
 const lang = Astro.locals.lang ?? 'ko';
 const t = ui(lang);
 const nav = [
@@ -52,6 +54,7 @@ const nav = [
         {current !== 'admin' && <select class="lang-pick" id="lang-pick" aria-label={t('lang.pick')}>{LANGS.map((l) => <option value={l} selected={l === lang}>{LANG_LABEL[l]}</option>)}</select>}
       </div>
     </header>
+    {uiKeys && <script type="application/json" id="ui-dict" set:html={JSON.stringify(uiSubset(lang, ['c.', 'm.', ...uiKeys])).replace(/</g, '\\u003c')} />}
     <slot />
     <script>
       import '../scripts/ko-tip.ts';
