@@ -382,8 +382,8 @@ export async function start() {
   MONTHS = monthsRes.ok ? ((await monthsRes.json()) as { months: Record<string, number> }).months : {};
   // 달별 파일이 없으면(예전 데이터) 전체 파일로
   if (!Object.keys(MONTHS).length) ALL = ((await (await fetch('/data/events.json')).json()) as { events: Ev[] }).events.map(toViewerTime);
-  if (SHIFTED) $('tz-note').textContent = t('tz.note', { tz: VIEW_TZ.replace(/_/g, ' ') });
   else await Promise.all(around(state.y, state.m).map(loadMonth));
+  if (SHIFTED) $('tz-note').textContent = t('tz.note', { tz: VIEW_TZ.replace(/_/g, ' ') });
   const cfg = (await siteRes.json()) as { group: { nameVariants: string[] }; members: { name: string }[]; programs: { names: string[]; short: string }[]; eras: { title: string }[] };
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
   MEMBERS = cfg.members.map((m) => m.name);
