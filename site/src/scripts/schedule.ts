@@ -65,18 +65,23 @@ const partsIn = (ms: number, tz: string) => {
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 };
-/** 한국 시간 날짜·시각 → 보는 사람 시간대 날짜·시각 */
-const fromKst = (date: string, time: string) => partsIn(Date.parse(`${date}T${time}:00+09:00`), VIEW_TZ);
+/** 한국 시간 날짜·시각 → 보는 사람 시간대 날짜·시각 ("18:00:00"처럼 초가 붙은 것도 받는다). 못 읽으면 null */
+const fromKst = (date: string, time: string) => {
+  const ms = Date.parse(`${date}T${time.slice(0, 5)}:00+09:00`);
+  return Number.isFinite(ms) ? partsIn(ms, VIEW_TZ) : null;
+};
 const nowView = partsIn(Date.now(), VIEW_TZ);
 const TODAY = nowView.date;
 const NOW_HM = nowView.time;
 /** 지금 보는 시간대가 한국 시간과 다른지 (같으면 옮기지 않는다: 한국·일본 등) */
-const SHIFTED = fromKst('2026-01-15', '12:00').time !== '12:00' || fromKst('2026-07-15', '12:00').time !== '12:00';
+const SHIFTED = fromKst('2026-01-15', '12:00')?.time !== '12:00' || fromKst('2026-07-15', '12:00')?.time !== '12:00';
 function toViewerTime(e: Ev): Ev {
   if (!SHIFTED || e.timezone || !e.time) return e;
   const s = fromKst(e.date, e.time);
-  const out: Ev = { ...e, date: s.date, time: s.time, kstAt: `${e.date !== s.date ? `${fmtMD(e.date)} ` : ''}${e.time}` };
-  if (e.endTime) { const end = fromKst(e.endDate ?? e.date, e.endTime); out.endTime = end.time; if (e.endDate || end.date !== s.date) out.endDate = end.date; }
+  if (!s) return e;
+  const out: Ev = { ...e, date: s.date, time: s.time, kstAt: `${e.date !== s.date ? `${fmtMD(e.date)} ` : ''}${e.time.slice(0, 5)}` };
+  const end = e.endTime ? fromKst(e.endDate ?? e.date, e.endTime) : null;
+  if (end) { out.endTime = end.time; if (e.endDate || end.date !== s.date) out.endDate = end.date; }
   else if (e.endDate) out.endDate = addDays(e.endDate, Math.round((Date.parse(s.date) - Date.parse(e.date)) / 864e5));
   return out;
 }
