@@ -436,7 +436,8 @@ export function buildEraPages(events: PublicEvent[], videos: Video[], acts: Acti
       const notTeaser = (v: Video) => !/예고|티저|teaser|trailer|트레일러|선공개|preview/i.test(v.title);
       const stage = [...official, ...own].find((v) => /vcr|opening|오프닝|concert|콘서트|live\b|stage|무대|공연|highlight/i.test(v.title) && notTeaser(v));
       const anyOfficial = official.find((v) => !/behind|비하인드/i.test(v.title) && notTeaser(v)) ?? official.find((v) => !/behind|비하인드/i.test(v.title)) ?? official[0];
-      const other = vids.find((v) => !/react|리액션|shorts/i.test(v.title));
+      // 모음 영상(.zip·Compilation)은 이 활동 영상이 아니라 표지로 쓰지 않는다
+      const other = vids.find((v) => !/react|리액션|shorts/i.test(v.title) && !STAGE_MIX_RE.test(v.title));
       // 예고·티저는 다른 영상이 하나도 없을 때만 표지로
       const firstReal = [...official, ...own].find((x) => notTeaser(x) && !/behind|비하인드/i.test(x.title));
       const v = act.kind === '컴백' ? (mv ?? anyOfficial ?? stage ?? other) : (stage ?? firstReal ?? anyOfficial ?? own[0] ?? other);
