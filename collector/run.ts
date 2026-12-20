@@ -29,7 +29,7 @@ import { leadsWithGroup } from './lib/publish.ts';
 import { stripBroadcaster } from './lib/broadcasters.ts';
 import { chromium } from 'playwright';
 import { Budget } from './lib/budget.ts';
-import { GROUP, GROUP_NAME_RE } from './lib/group.ts';
+import { GROUP, GROUP_NAME_RE, isOtherGroupEvent } from './lib/group.ts';
 import { clusterArticles } from './lib/cluster.ts';
 import { consolidate, type PendingItem, type PublicEvent, type ReviewItem, type RumorItem, fixSingleEpisodeRanges } from './lib/consolidate.ts';
 import { extractKeywords } from './lib/fanKeywords.ts';
@@ -125,6 +125,8 @@ async function consolidateAndPublish(): Promise<{ events: PublicEvent[]; pending
   const { events, pending, rumors, review } = consolidate([...items, ...itemsFromGuestVideos(videos, interpreted), ...officialItems, ...itemsFromTracked(await loadTracked(repo))], { today, videos: related, trustedVideoUrls, seriesVideos: videos });
   // 매년 반복되는 일정 (생일·데뷔 기념일, config/anniversaries.json)
   events.push(...anniversaryEvents(today));
+  // 다른 그룹(NCT 127 등) 단체 일정은 수집 대상이 아니다: AI가 잘못 넣은 것을 뺀다 (아카이브에 'NEO CITY'가 생기던 문제)
+  { const n = events.length; events.splice(0, n, ...events.filter((e) => !isOtherGroupEvent(e))); if (events.length < n) console.log(`다른 그룹 일정 ${n - events.length}개 뺌`); }
   // 삭제 제보 자동 판정 (확실할 때만 숨기기에 추가, 같은 실행부터 적용)
   for (const l of await judgeDeleteReports(repo, reports, events, budget, now)) console.log(l);
   // 운영자가 승인한 삭제·보완 제보 (config/overrides.json)

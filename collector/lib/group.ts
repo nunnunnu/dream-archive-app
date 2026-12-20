@@ -53,3 +53,11 @@ export const GROUP_NAME_RE = new RegExp([...GROUP.nameVariants.map(flexible), ..
 export const PARENT_RE = new RegExp(GROUP.parentNames.map(flexible).join('|'), 'i');
 export const FANDOM_RE = new RegExp(GROUP.fandom.map(flexible).join('|'), 'i');
 export const MEMBER_NAMES = GROUP.members.map((m) => m.name);
+/** 멤버가 겸하는 다른 그룹 (NCT 127 등) */
+export const OTHER_GROUPS = [...new Set(GROUP.members.flatMap((m) => m.otherGroups ?? []))];
+const OTHER_GROUP_RE = OTHER_GROUPS.length ? new RegExp(OTHER_GROUPS.map(flexible).join('|'), 'i') : null;
+/** 다른 그룹(NCT 127 등)의 단체 일정: 제목에 그 그룹 이름이 있고 제목·단계에 이 그룹 이름은 없음. 그 일정은 수집하지 않는다 (group.json otherGroups)
+ *  단계의 해시태그(#NCT127)만 있는 건 멤버 개인 출연이라 남긴다 */
+export function isOtherGroupEvent(e: { title: string; step?: string | null }): boolean {
+  return !!OTHER_GROUP_RE?.test(e.title) && !GROUP_NAME_RE.test(`${e.title} ${e.step ?? ''}`);
+}

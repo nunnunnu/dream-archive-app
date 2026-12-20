@@ -105,7 +105,8 @@ const OWN = new Set(GROUP.youtube.channels.filter((c) => !c.guest).map((c) => c.
 const AGENCY = new Set([...OWN, ...(GROUP.youtube.agencyChannels ?? [])]);
 const BROADCASTERS = new Set([...GROUP.youtube.channels.filter((c) => c.guest).map((c) => c.name), ...(GROUP.youtube.stageChannels ?? [])]);
 /** 교차편집·스페셜 편집은 무대 원본이 아니라서 뺀다 */
-const STAGE_MIX_RE = /교차\s*편집|stage\s*mix|special\s*edit/i;
+// 교차편집·여러 무대 모음(.zip, Compilation, 몰아보기)은 한 활동의 무대가 아니다 (표지로 잡히던 문제)
+const STAGE_MIX_RE = /교차\s*편집|stage\s*mix|special\s*edit|compilation|\.zip\b|몰아\s*보기|모음\s*zip|playlist|플레이리스트/i;
 const FANCAM_RE = /직캠|fan\s*cam|풀캠|full\s*cam|세로\s*캠|vertical|face\s*cam|페이스캠|focus\s*cam/i;
 /** 직캠 주인: 제목에 멤버가 한 명만 나오면 그 멤버, 아니면 단체 */
 const MEMBER_ALIASES = GROUP.members.map((m) => ({ name: m.name, re: new RegExp(m.aliases.map((a) => (/^[A-Z]+$/.test(a) ? `\\b${a}\\b` : a)).join('|'), 'i') }));

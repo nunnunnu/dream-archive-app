@@ -141,7 +141,11 @@ export function findActivities(events: PublicEvent[], extraKeys: string[], artic
   //   단 투어명의 부제(":" 뒤, THE DREAM SHOW 3 : DREAM( )SCAPE)와 그룹 이름(DREAM 등)은 빼고, 짧은 이름은 5글자 넘게
   const groupSq = new Set([GROUP.name, ...GROUP.nameVariants, ...GROUP.parentNames].map(sq));
   for (const long of vocab) for (const short of vocab) {
-    if (short === long || short.length < 5 || !long.includes(short) || groupSq.has(short)) continue;
+    if (short === long || !long.includes(short) || groupSq.has(short)) continue;
+    // 이름의 ":" 앞이 통째로 다른 이름이면 짧아도 같은 작품 ("크래시2 : 분노의 도로" ⊃ "크래시2")
+    const shownHead = (display.get(long) ?? '').normalize('NFKC').split(/[:：]/);
+    if (shownHead.length > 1 && sq(shownHead[0]) === short) { union(long, short); continue; }
+    if (short.length < 5) continue;
     const shown = (display.get(long) ?? '').normalize('NFKC');
     const core = (display.get(short) ?? '').normalize('NFKC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (!core || sq(shown.split(/[:：]/).slice(1).join(' ')).includes(short)) continue;
@@ -161,10 +165,18 @@ export function findActivities(events: PublicEvent[], extraKeys: string[], artic
     for (const k of vocab) if (t.includes(k) && !hit.some((h) => h.includes(k))) hit.push(k);
     if (!hit.length) continue;
     keysOf.set(e.id, hit);
+  }
+  // 부제(":" 뒤)가 따로 나오는 이름인지: 다른 일정에 앞 이름 없이 혼자 나온 적이 있으면 독립된 활동 (앨범명 DREAM( )SCAPE)
+  const alone = (b: string, a: string) => events.some((x) => { const ks = keysOf.get(x.id); return !!ks && ks.includes(b) && !ks.some((k) => k === a || k.includes(a) || a.includes(k)); });
+  for (const e of events) {
+    const hit = keysOf.get(e.id);
+    if (!hit) continue;
     // "THE DREAM SHOW 3 : DREAM( )SCAPE"처럼 투어명의 부제로 앨범명이 붙은 건 같은 활동이 아니다 (투어 ≠ 앨범)
+    //   단 부제가 혼자 나온 적이 없으면 작품 이름의 일부 ("크래시2 : 분노의 도로")라 같은 활동
     const [head, ...tail] = e.title.normalize('NFKC').split(/[:：]/);
     const after = sq(tail.join(' '));
-    const isSubtitle = (a: string, b: string) => tail.length > 0 && ((sq(head).includes(a) && after.includes(b) && !sq(head).includes(b)) || (sq(head).includes(b) && after.includes(a) && !sq(head).includes(a)));
+    const sub = (a: string, b: string) => sq(head).includes(a) && after.includes(b) && !sq(head).includes(b) && alone(b, a);
+    const isSubtitle = (a: string, b: string) => tail.length > 0 && (sub(a, b) || sub(b, a));
     for (let i = 1; i < hit.length; i++) if (!isSubtitle(hit[0], hit[i])) { if (process.env.DEBUG_UNION && new RegExp(process.env.DEBUG_UNION).test(`${hit[0]} ${hit[i]}`)) console.log(`[union] ${hit[0]} + ${hit[i]} ← ${e.date} ${e.title}`); union(hit[0], hit[i]); }
   }
 

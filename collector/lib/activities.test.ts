@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { broadcastHeavy, mergeVarietySpellings } from './activities.ts';
+import { broadcastHeavy, findActivities, mergeVarietySpellings } from './activities.ts';
+import { isOtherGroupEvent } from './group.ts';
 
 test('같은 예능의 다른 표기(괄호 속 플랫폼·따옴표 모양)는 하나로, 이름·주소는 괄호 없는 쪽', () => {
   const owner = { scope: '유닛' as const, label: '재민·천러' };
@@ -26,4 +27,35 @@ test('방송 위주 묶음은 출연 소식이 섞여도 예능, 짧거나 행�
   assert.equal(broadcastHeavy([ev('발매', '2026-03-25'), ev('판매', '2026-04-08')]), false);
   // 하루짜리 설특집: 방송 3 · 행사 1
   assert.equal(broadcastHeavy([ev('행사', '2026-02-15'), ev('방송', '2026-02-16'), ev('방송', '2026-02-17'), ev('방송', '2026-02-18')]), false);
+});
+
+const ev = (id: string, date: string, title: string, step = '') => ({ id, date, title, step, kind: '방송', members: ['지성'], scope: '멤버', status: 'confirmed', sources: [] }) as never;
+
+test('부제(":" 뒤)가 혼자 나온 적 없으면 작품 이름의 일부라 같은 활동 (크래시2 : 분노의 도로)', () => {
+  const acts = findActivities([
+    ev('a', '2026-10-22', "크래시2 OST '스매시 잇'"), ev('b', '2026-11-16', 'ENA 크래시2', '첫 방송'),
+    ev('c', '2026-10-23', "ENA '크래시2 : 분노의 도로'", '티저'), ev('d', '2026-11-17', "ENA '크래시2: 분노의 도로'", '2회'),
+  ], ['크래시2']);
+  const crash = acts.filter((a) => a.eventIds.some((i) => ['a', 'b', 'c', 'd'].includes(i)));
+  assert.equal(crash.length, 1);
+  assert.deepEqual([...crash[0].eventIds].sort(), ['a', 'b', 'c', 'd']);
+});
+
+test('투어 부제로 붙은 앨범명은 앨범이 따로 나오면 다른 활동 (THE DREAM SHOW 3 : DREAM( )SCAPE)', () => {
+  const acts = findActivities([
+    ev('t1', '2024-09-01', "'THE DREAM SHOW 3 : DREAM( )SCAPE' 서울"), ev('t2', '2024-09-08', "'THE DREAM SHOW 3' 방콕"),
+    ev('m1', '2024-03-25', "'DREAM( )SCAPE' 발매"), ev('m2', '2024-03-29', "'DREAM( )SCAPE' 음악방송"),
+  ], []);
+  const of = (id: string) => acts.find((a) => a.eventIds.includes(id))?.id;
+  assert.equal(of('t1'), of('t2'));
+  assert.equal(of('m1'), of('m2'));
+  assert.notEqual(of('t1'), of('m1'));
+});
+
+test('다른 그룹(NCT 127) 단체 일정만 빼고, 드림 일정·해시태그만 있는 개인 출연은 남긴다', () => {
+  assert.equal(isOtherGroupEvent({ title: "NCT 127 5TH TOUR 'NEO CITY - THE REDLINE'" }), true);
+  assert.equal(isOtherGroupEvent({ title: 'NCT127 정규 4집 리패키지 컴백' }), true);
+  assert.equal(isOtherGroupEvent({ title: '유튜브 ENHYPEN', step: '#HAECHAN #NCT127 공개' }), false);
+  assert.equal(isOtherGroupEvent({ title: 'NCT DREAM 콘서트' }), false);
+  assert.equal(isOtherGroupEvent({ title: 'NCT 2026 POP UP' }), false);
 });
