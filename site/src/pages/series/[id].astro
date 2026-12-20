@@ -175,7 +175,7 @@ const totalVideos = sr.seasons.reduce((n, s) => n + s.videos.length, 0);
                       return (
                         <button type="button" class="vcard" data-members={v.members.join(',')} data-pv data-kind={g.tall ? 'shorts' : 'video'} data-yt={v.id} data-url={v.url} data-title={clean(v.title)} data-meta={`${ymd(v.date)} · ${who(v.members)}`} data-thumb={thumb}>
                           <span class="thumb"><img src={thumb} alt="" loading="lazy" />{v.ep && <i>EP.{v.ep}</i>}{g.tall && !vertical && <i class="ki ki-shorts" aria-hidden="true"></i>}</span>
-                          <b data-ko={v.titleKo}>{clean(v.title)}</b><small>{ymd(v.date)} · {who(v.members)}</small>
+                          <b data-alt={v.titleAlt ?? v.titleKo}>{clean(v.title)}</b><small>{ymd(v.date)} · {who(v.members)}</small>
                         </button>
                       );
                     })}

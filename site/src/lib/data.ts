@@ -4,7 +4,8 @@
 interface Manifest { version: string; updatedAt: string; files: Record<string, string> }
 import { kvStore } from './kv-d1';
 import { applyToFile, EDITS_KEY, isEditablePath, type Edit, type EditsDoc } from './edits';
-type Locals = { runtime?: { env?: { SITE_DATA_URL?: string; DATA?: R2Bucket; DB?: D1Database } } };
+import { isDisplayPath, localize, type Lang } from './i18n';
+type Locals = { runtime?: { env?: { SITE_DATA_URL?: string; DATA?: R2Bucket; DB?: D1Database } }; lang?: Lang };
 const SITE_PREFIX = 'site/';
 const edge = () => (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
 const cfFetch = (url: string, cacheTtl: number) => fetch(url, { cf: { cacheTtl, cacheEverything: true } } as RequestInit);
@@ -82,14 +83,40 @@ export async function loadEdits(locals: Locals): Promise<Edit[]> {
   return editsCache.items;
 }
 
-/** 사이트 데이터 (운영자 수정을 덧씌운 것) */
+/** 사이트 데이터 (운영자 수정을 덧씌운 것, 고른 언어로 바꾼 것) */
 export async function loadPublic<T>(locals: Locals, path: string, fallback: T): Promise<T> {
+  const value = await loadEdited(locals, path, fallback);
+  const lang = locals.lang;
+  if (!lang || lang === 'ko' || !isDisplayPath(path) || value == null) return value;
+  return localized(locals, path, value, lang);
+}
+
+async function loadEdited<T>(locals: Locals, path: string, fallback: T): Promise<T> {
   const value = await loadRaw(locals, path, fallback);
   if (!isEditablePath(path)) return value;
   const edits = await loadEdits(locals);
   if (!edits.length) return value;
-  const out = applyToFile(path, value ?? null, edits);
-  return (out ?? fallback) as T;
+  // 같은 파일·같은 수정 목록이면 덧씌운 결과를 다시 쓴다 (번역 결과 기억이 같은 객체를 알아보도록)
+  const hit = editedCache.get(path);
+  if (hit && hit.src === value && hit.edits === edits) return hit.out as T;
+  const out = (applyToFile(path, value ?? null, edits) ?? fallback) as T;
+  if (editedCache.size > 80) editedCache.clear();
+  editedCache.set(path, { src: value, edits, out });
+  return out;
+}
+const editedCache = new Map<string, { src: unknown; edits: Edit[]; out: unknown }>();
+
+// 바꾼 결과는 (파일·언어·수정 목록이 같으면) 메모리에 둔다: 큰 파일을 요청마다 다시 훑지 않게
+const localizedCache = new Map<string, { src: unknown; dict: unknown; out: unknown }>();
+async function localized<T>(locals: Locals, path: string, value: T, lang: Lang): Promise<T> {
+  const dict = await loadRaw<Record<string, string>>(locals, `i18n/${lang}.json`, {});
+  const key = `${lang}|${path}`;
+  const hit = localizedCache.get(key);
+  if (hit && hit.src === value && hit.dict === dict) return hit.out as T;
+  const out = localize(value, dict);
+  if (localizedCache.size > 80) localizedCache.clear();
+  localizedCache.set(key, { src: value, dict, out });
+  return out;
 }
 
 export interface EraVideo { id: string; title: string; titleKo?: string; url: string; thumb: string; date: string; channel: string; members: string[]; group?: string }

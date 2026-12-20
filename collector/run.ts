@@ -24,6 +24,7 @@ import { addTrackMvs, attachTracklists } from './lib/tracklist.ts';
 import { checkVertical } from './lib/verticalShorts.ts';
 import { assignStories } from './lib/stories.ts';
 import { loadTranslator, translateMissing, translatingRepo } from './lib/translate.ts';
+import { publishI18n } from './lib/i18n.ts';
 import { leadsWithGroup } from './lib/publish.ts';
 import { stripBroadcaster } from './lib/broadcasters.ts';
 import { chromium } from 'playwright';
@@ -87,7 +88,9 @@ const COMMUNITY_PAGES = arg('community-pages', 1);
 // 내보낼 때 외국어 제목에 번역(titleKo)을 붙인다 (collector/lib/translate.ts)
 const baseRepo = new JsonRepo();
 const translator = await loadTranslator(baseRepo);
-const repo = translatingRepo(baseRepo, translator);
+// 다국어 사전(collector/lib/i18n.ts)에 넣을 화면 글도 같이 모은다
+const i18nSeen = new Set<string>();
+const repo = translatingRepo(baseRepo, translator, i18nSeen);
 const now = new Date();
 const p = toKstParts(now);
 const today = kstDate(p.year, p.month, p.day);
@@ -257,6 +260,9 @@ async function consolidateAndPublish(): Promise<{ events: PublicEvent[]; pending
   const translated = await translateMissing(baseRepo, translator, budget);
   if (translated || translator.missing.size) console.log(`제목 번역 ${translated}개 (번역 기다리는 제목 ${Math.max(0, translator.missing.size - translated)}개)`);
   translator.missing.clear();
+  const i18n = await publishI18n(i18nSeen).catch((e) => `다국어 사전 실패: ${(e as Error).message}`);
+  if (i18n) console.log(i18n);
+  i18nSeen.clear();
   return { events, pending, rumors, review };
 }
 

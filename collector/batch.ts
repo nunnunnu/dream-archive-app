@@ -6,6 +6,7 @@
 import './lib/env.ts';
 import { batchEnabled, BATCH_JOBS, BATCH_STATE, collectBatches, submitBatch, type BatchArticle, type BatchJob } from './lib/batch.ts';
 import { Budget } from './lib/budget.ts';
+import { translateBatches } from './lib/i18n.ts';
 import { d1Query } from './lib/pg.ts';
 import { JsonRepo } from './lib/repo.ts';
 
@@ -19,6 +20,8 @@ const budget = await new Budget(repo, now).load();
 try {
   for (const l of await collectBatches(repo, budget, now)) console.log(l);
   if (!process.argv.includes('--check')) for (const l of await submitBatch(repo, budget, now)) console.log(l);
+  // 사이트 다국어 사전 (기사 배치 다음: 남은 월 상한을 기사가 먼저 쓴다)
+  if (!process.argv.includes('--check')) for (const l of await translateBatches(repo, budget, now).catch((e) => [`번역 배치 실패: ${(e as Error).message}`])) console.log(l);
 } finally {
   await budget.save();
 }

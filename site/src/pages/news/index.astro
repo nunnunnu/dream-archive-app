@@ -100,7 +100,7 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
                   <a class="up-pill nf-row-filter" href={i.url} target="_blank" rel="noopener" data-kind={KIND_OF(i)} data-members={i.members.join(',')}>
                     <i class={`si si-${s.icon}`} aria-hidden="true">{s.icon === 'etc' ? s.letter : ''}</i>
                     <time>{yymmdd(i.publishedAt)}</time>
-                    <b data-ko={i.titleKo}>{clean(i.title)}</b>
+                    <b data-alt={i.titleAlt ?? i.titleKo}>{clean(i.title)}</b>
                   </a>
                 );
               })}
@@ -134,18 +134,18 @@ const firstDay = list.length ? day(list.at(-1)!.publishedAt) : today;
                         ? (
                           <button type="button" class="nf-row video" data-pv data-kind={/\/shorts\//.test(i.url) ? 'shorts' : 'video'} data-yt={yt} data-url={i.url} data-title={clean(i.title)} data-meta={`${i.publisher ?? s.name} · ${kst(i.publishedAt).slice(0, 10).replace(/-/g, '.')}${noTime(i) ? '' : ` ${hm(i.publishedAt)}`}`} data-thumb={`https://i.ytimg.com/vi/${yt}/hqdefault.jpg`}>
                             <span class="vthumb"><img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" loading="lazy" /><span class="vplay" aria-hidden="true">▶</span></span>
-                            <span class="nf-text">{meta}<span class="nf-title" data-ko={i.titleKo}>{clean(i.title)}</span>{!isGroup(i.members) && chips}</span>
+                            <span class="nf-text">{meta}<span class="nf-title" data-alt={i.titleAlt ?? i.titleKo}>{clean(i.title)}</span>{!isGroup(i.members) && chips}</span>
                           </button>
                         )
                         : s.icon === 'x' || s.icon === 'ig'
                           ? (
                             <button type="button" class="nf-row" data-pv data-kind={s.icon} data-url={i.url} data-title={clean(i.title)} data-meta={`${s.name} · ${kst(i.publishedAt).slice(0, 10).replace(/-/g, '.')}${noTime(i) ? '' : ` ${hm(i.publishedAt)}`}`} data-site={s.site}>
-                              <span class="nf-text">{meta}<span class="nf-title" data-ko={i.titleKo}>{clean(i.title)}</span>{chips}</span>
+                              <span class="nf-text">{meta}<span class="nf-title" data-alt={i.titleAlt ?? i.titleKo}>{clean(i.title)}</span>{chips}</span>
                             </button>
                           )
                           : (
                             <a class="nf-row" href={i.url} target="_blank" rel="noopener">
-                              <span class="nf-text">{meta}<span class="nf-title" data-ko={i.titleKo}>{clean(i.title)}</span>{chips}</span>
+                              <span class="nf-text">{meta}<span class="nf-title" data-alt={i.titleAlt ?? i.titleKo}>{clean(i.title)}</span>{chips}</span>
                             </a>
                           )}
                     </li>

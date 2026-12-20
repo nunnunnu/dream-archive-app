@@ -7,6 +7,7 @@
  */
 import type { Budget } from './budget.ts';
 import { callModel, hasLlmKey } from './llm.ts';
+import { collectStrings } from './i18n.ts';
 import type { Repo } from './repo.ts';
 
 const STATE = 'translate/ko';
@@ -39,10 +40,15 @@ export async function loadTranslator(repo: Repo): Promise<Translator> {
 }
 
 /** publish만 번역을 붙여 쓰는 repo (나머지는 그대로) */
-export function translatingRepo<R extends Repo>(repo: R, tr: Translator): R {
+/** seen: 다국어 사전용으로 화면에 보이는 글을 모은다 (i18n.ts) */
+export function translatingRepo<R extends Repo>(repo: R, tr: Translator, seen?: Set<string>): R {
   return new Proxy(repo, {
     get(target, prop) {
-      if (prop === 'publish') return (name: string, value: unknown) => target.publish(name, typeof value === 'string' ? value : attachKo(value, tr.dict, tr.missing));
+      if (prop === 'publish') return (name: string, value: unknown) => {
+        if (typeof value === 'string') return target.publish(name, value);
+        if (seen) collectStrings(name, value, seen);
+        return target.publish(name, attachKo(value, tr.dict, tr.missing));
+      };
       const x = Reflect.get(target, prop, target);
       return typeof x === 'function' ? x.bind(target) : x;
     },

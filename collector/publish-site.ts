@@ -25,7 +25,7 @@ if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) {
 const SITE = 'site/';
 const PUBLIC_DIR = join(ROOT, 'data', 'public');
 // 사이트가 쓰는 파일만 (확인 대기·추측 목록 등 내부용은 올리지 않는다)
-const INCLUDE = /^(events|feed|tags|meta|site|eras|series|discography|members)\.json$|^(eras|series|events|fanchant)\/[^/]+\.json$|^calendar\/.+\.ics$/;
+const INCLUDE = /^(events|feed|tags|meta|site|eras|series|discography|members)\.json$|^(eras|series|events|fanchant|i18n)\/[^/]+\.json$|^calendar\/.+\.ics$/;
 
 import { stableForHash } from './lib/stableHash.ts';
 const sha = (b: Buffer | string) => createHash('sha1').update(b).digest('hex').slice(0, 12);

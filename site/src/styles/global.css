@@ -120,8 +120,9 @@ button { font: inherit; color: inherit; }
 /* hidden 속성은 언제나 숨긴다 (.field{display:flex} 같은 스타일이 덮어써서 숨긴 칸이 보이던 문제, 사이트 전체) */
 [hidden] { display: none !important; }
 
-/* 외국어 제목 번역 말풍선 (scripts/ko-tip.ts) */
+/* 번역·원문 말풍선 (scripts/ko-tip.ts) · 언어 고르기 */
 .ko-tip { position: fixed; z-index: 100; max-width: min(320px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 8px; background: #141414; color: #fff; font-size: 12.5px; font-weight: 600; line-height: 1.4; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: none; white-space: normal; text-align: left; }
-.ko-tip::before { content: '번역'; display: block; margin-bottom: 2px; color: var(--accent); font-size: 10.5px; font-weight: 800; }
-@media (hover: hover) { [data-ko] { text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; } }
+.ko-tip::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--accent); font-size: 10.5px; font-weight: 800; }
+@media (hover: hover) { [data-alt] { text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; } }
 .ko-chip { display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 5px; background: var(--line-soft); color: var(--sub); font-size: 10px; font-weight: 800; line-height: 16px; vertical-align: 1px; cursor: pointer; }
+.lang-pick { margin-left: 6px; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }

@@ -7,6 +7,8 @@ interface Source { type: string; url: string; title: string; publisher?: string 
 interface Ev {
   /** 일본어·중국어 제목의 한국어 번역 (수집기 translate.ts) */
   titleKo?: string;
+  /** 다른 언어 화면에서 번역 전 원문 (사이트 lib/i18n.ts) */
+  titleAlt?: string;
   id: string;
   date: string;
   time: string | null;
@@ -301,7 +303,7 @@ function itemRow(e: Ev, day: string) {
         e.audience === 'winners' && e.kind !== '녹화' ? h('span', { class: 'badge' }, '당첨자') : null,
         e.timezone ? h('span', { class: 'badge' }, e.kst ? `현지 ${e.timezone} · 한국 ${e.kst.date !== e.date ? `${fmtMD(e.kst.date)} ` : ''}${e.kst.time}` : `현지 시간 ${e.timezone}`) : null,
         e.status === 'needs-check' ? h('span', { class: 'badge warn' }, '확인 중') : null),
-      h('div', { class: 'ttl', 'data-ko': e.titleKo }, same ? e.step : e.title, same ? null : h('em', {}, ` · ${e.step}`)),
+      h('div', { class: 'ttl', 'data-alt': e.titleAlt ?? e.titleKo }, same ? e.step : e.title, same ? null : h('em', {}, ` · ${e.step}`)),
       h('div', { class: 'desc' }, e.evidence),
       sourceLinks(e),
       h('div', { class: 'report-links' },

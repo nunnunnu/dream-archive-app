@@ -49,5 +49,7 @@ declare namespace App {
   interface Locals extends Runtime {
     /** 어드민 경로에서 로그인 확인을 통과한 운영자 */
     admin?: { email: string };
+    /** 화면 언어 (middleware, lib/i18n.ts). 어드민·API는 없음(한국어) */
+    lang?: import('./lib/i18n').Lang;
   }
 }

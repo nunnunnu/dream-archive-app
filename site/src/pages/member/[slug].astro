@@ -104,7 +104,7 @@ const total = m.timeline.reduce((n, y) => n + y.items.length, 0);
                 <span class="yc-cover">{e ? <Cover title={e.title} cover={e.cover} image={e.thumb} /> : <span class="yc-blank"></span>}</span>
                 <span class="yc-date">{Number(it.date.slice(5, 7))}월</span>
                 <span class={`k k-${it.kind}`}>{KIND_SHORT[it.kind] ?? it.kind}</span>
-                <b data-ko={it.titleKo}>{it.title}</b>{it.owner !== '단체' && <em>{it.owner}</em>}
+                <b data-alt={it.titleAlt ?? it.titleKo}>{it.title}</b>{it.owner !== '단체' && <em>{it.owner}</em>}
                 <span class="yc-go">{GO[it.kind] ?? '자세히'} →</span>
               </a></li>
             );
@@ -161,7 +161,7 @@ const total = m.timeline.reduce((n, y) => n + y.items.length, 0);
           <h3 class="sub-h">방송 출연</h3>
           <table class="tbl">
             <thead><tr><th>프로그램</th><th>내용</th><th>날짜</th><th>원문</th></tr></thead>
-            <tbody>{m.appearances.map((a) => <tr><td data-ko={a.titleKo}>{a.title}</td><td>{a.step}</td><td>{ymd(a.date)}</td><td>{a.url && <a href={a.url} target="_blank" rel="noopener">원문 링크 ↗</a>}</td></tr>)}</tbody>
+            <tbody>{m.appearances.map((a) => <tr><td data-alt={a.titleAlt ?? a.titleKo}>{a.title}</td><td>{a.step}</td><td>{ymd(a.date)}</td><td>{a.url && <a href={a.url} target="_blank" rel="noopener">원문 링크 ↗</a>}</td></tr>)}</tbody>
           </table>
         </>
       )}
@@ -172,7 +172,7 @@ const total = m.timeline.reduce((n, y) => n + y.items.length, 0);
             {m.pictorial.map((p) => (
               <a class="pic" href={p.url} target="_blank" rel="noopener">
                 <span class="pic-img">{p.image && <><img class="pic-bg" src={p.image} alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" /><img class="pic-main" src={p.image} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.previousElementSibling?.remove(); this.remove()" /></>}<em>{p.publisher}</em></span>
-                <b data-ko={p.titleKo}>{p.title}</b><small>{ymd(p.date)} · {p.topic}</small>
+                <b data-alt={p.titleAlt ?? p.titleKo}>{p.title}</b><small>{ymd(p.date)} · {p.topic}</small>
               </a>
             ))}
           </div>
@@ -184,7 +184,7 @@ const total = m.timeline.reduce((n, y) => n + y.items.length, 0);
         {m.news.map((n) => (
           <li><a href={n.url} target="_blank" rel="noopener">
             <span class="nk">{n.topic ?? (n.type === 'weverse-notice' ? '공지' : n.type === 'sns' ? 'SNS' : '기사')}</span>
-            <span class="nt"><b data-ko={n.titleKo}>{n.title}</b><small>{n.publisher ?? ''} · {ymd(n.date)}</small></span>
+            <span class="nt"><b data-alt={n.titleAlt ?? n.titleKo}>{n.title}</b><small>{n.publisher ?? ''} · {ymd(n.date)}</small></span>
             {n.image && <img src={n.image} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />}
           </a></li>
         ))}

@@ -1,6 +1,8 @@
 ---
 import '../styles/global.css';
 import { loadSite } from '../lib/data';
+import { ALT_LABEL, HTML_LANG, LANG_LABEL, LANGS } from '../lib/i18n';
+import { ui } from '../i18n/ui';
 const cfg = await loadSite(Astro.locals);
 const groupName = cfg.group.name;
 // 로고 글자: 상위 그룹 이름을 뗀 첫 글자 (NCT DREAM → D)
@@ -15,21 +17,23 @@ interface Props {
   theme?: 'dark';
 }
 const { title, current, noindex, theme } = Astro.props;
+const lang = Astro.locals.lang ?? 'ko';
+const t = ui(lang);
 const nav = [
-  { id: 'schedule', href: '/', label: '일정' },
-  { id: 'news', href: '/news/', label: '소식' },
-  { id: 'archive', href: '/archive/', label: '아카이브' },
-  { id: 'series', href: '/series/', label: '시리즈' },
-  { id: 'game', href: '/game/', label: '응원법' },
-  { id: 'ask', href: '/ask/', label: '물어보기' },
+  { id: 'schedule', href: '/', label: t('nav.schedule') },
+  { id: 'news', href: '/news/', label: t('nav.news') },
+  { id: 'archive', href: '/archive/', label: t('nav.archive') },
+  { id: 'series', href: '/series/', label: t('nav.series') },
+  { id: 'game', href: '/game/', label: t('nav.game') },
+  { id: 'ask', href: '/ask/', label: t('nav.ask') },
 ];
 ---
 <!doctype html>
-<html lang="ko">
+<html lang={HTML_LANG[lang]} data-alt-label={ALT_LABEL[lang]}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title} · 드림로그</title>
+    <title>{title} · {t('brand.sub')}</title>
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -40,15 +44,23 @@ const nav = [
   <body class={theme === 'dark' ? 'theme-dark' : undefined}>
     <header class="site-head">
       <div class="wrap">
-        <a class="brand" href="/" aria-label={`${groupName} 드림로그`}><span class="brand-mark">{mark}</span><span class="brand-name">{groupName}</span> <small>드림로그</small></a>
-        <nav class="nav" aria-label="주요 메뉴">
+        <a class="brand" href="/" aria-label={`${groupName} ${t('brand.sub')}`}><span class="brand-mark">{mark}</span><span class="brand-name">{groupName}</span> <small>{t('brand.sub')}</small></a>
+        <nav class="nav" aria-label={t('nav.menu')}>
           {nav.map((n) => <a href={n.href} aria-current={n.id === current ? 'page' : undefined}>{n.label}</a>)}
-          <a class="report-btn" href="/report/" aria-current={current === 'report' ? 'page' : undefined}>제보</a>
+          <a class="report-btn" href="/report/" aria-current={current === 'report' ? 'page' : undefined}>{t('nav.report')}</a>
         </nav>
+        {current !== 'admin' && <select class="lang-pick" id="lang-pick" aria-label={t('lang.pick')}>{LANGS.map((l) => <option value={l} selected={l === lang}>{LANG_LABEL[l]}</option>)}</select>}
       </div>
     </header>
     <slot />
-    <script>import '../scripts/ko-tip.ts';</script>
-    <footer class="wrap site-foot">드림로그는 팬이 만든 {groupName} 비공식 아카이브예요. 일정과 소식은 공식 공지와 기사를 바탕으로 정리했어요. 중요한 내용은 원문에서 한 번 더 확인해 주세요.</footer>
+    <script>
+      import '../scripts/ko-tip.ts';
+      // 언어 고르기: 쿠키에 1년 저장하고 다시 불러온다 (서버가 쿠키를 보고 글을 바꿈)
+      document.getElementById('lang-pick')?.addEventListener('change', (ev) => {
+        document.cookie = `lang=${encodeURIComponent((ev.target as HTMLSelectElement).value)}; path=/; max-age=31536000; samesite=lax`;
+        location.reload();
+      });
+    </script>
+    <footer class="wrap site-foot">{t('foot', { group: groupName })}</footer>
   </body>
 </html>

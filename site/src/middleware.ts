@@ -10,6 +10,7 @@
  */
 import { defineMiddleware } from 'astro:middleware';
 import { accessConfig, checkAccess, isAdminPath, tokenFrom } from './lib/access';
+import { pickLang } from './lib/i18n';
 
 const deny = (msg: string, api: boolean) => api
   ? new Response(JSON.stringify({ ok: false, error: msg }), { status: 403, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } })
@@ -30,6 +31,8 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const path = url.pathname;
   const env = ctx.locals.runtime?.env;
   if (!isAdminPath(path)) {
+    // 화면 언어 (쿠키 lang → 브라우저 언어). API(제보·검색·물어보기)는 한국어 그대로
+    if (!path.startsWith('/api/')) ctx.locals.lang = pickLang(ctx.request);
     const adminHost = env?.ADMIN_HOST?.trim();
     if (env?.ADMIN_HOST_ONLY === '1' && adminHost && onAdminHost(url.hostname, adminHost) && !LOCK_OPEN.has(path)) {
       const cfg = accessConfig(env);
