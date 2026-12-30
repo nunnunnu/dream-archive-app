@@ -45,7 +45,8 @@ export const loadTracked = (repo: Repo) => repo.getState<Tracked[]>(STATE_KEY, [
 /** 직접 등록한 고정 출연을 합치기 단계의 입력으로 (반복 정보가 있는 일정 하나) */
 export function itemsFromTracked(list: Tracked[]): ExtractedItem[] {
   return list
-    .filter((t) => t.origin === 'manual' && t.status === 'active')
+    // 끝난 것도 끝 날짜·회차 수가 있으면 그 범위까지는 펼친다 (멈추면 지난 회차 일정까지 사라지던 것). 끝을 모르는 끝난 것만 뺀다
+    .filter((t) => t.origin === 'manual' && (t.status === 'active' || Boolean(t.endDate || t.episodes)))
     .map((t) => ({
       date: t.startDate, time: t.time, end_date: null, end_time: null, timezone: null,
       target: t.title, step: '첫 방송', kind: '방송' as const, members: t.members,

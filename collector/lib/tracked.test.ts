@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PublicEvent } from './consolidate.ts';
 import type { Repo } from './repo.ts';
-import { syncTracked, type Tracked } from './tracked.ts';
+import { itemsFromTracked, syncTracked, type Tracked } from './tracked.ts';
 
 const memRepo = () => {
   const state = new Map<string, unknown>();
@@ -42,4 +42,12 @@ test('그 날 나온 출처가 "오늘 최종회"면 마지막 회로 보고, �
   const m = list.find((t) => t.id === 'manual-1')!;
   assert.equal(m.endDate, '2026-12-22');
   assert.equal(m.status, 'ended');
+});
+
+test('끝난 직접 등록도 끝 날짜까지의 회차는 일정으로 남는다 (끝을 모르면 뺀다)', () => {
+  const base: Tracked = { id: 'm', title: 'Mnet Plus IDOL’S TABLE', members: ['재민'], weekdays: ['화'], time: '20:00', startDate: '2026-10-06', episodes: 12, endDate: '2026-12-22', status: 'ended', origin: 'manual', sources: [], addedAt: '2026-11-16T00:00:00Z' };
+  const [item] = itemsFromTracked([base]);
+  assert.equal(item.recurrence?.end_date, '2026-12-22');
+  assert.equal(item.recurrence?.episodes, 12);
+  assert.equal(itemsFromTracked([{ ...base, episodes: null, endDate: null }]).length, 0);
 });
