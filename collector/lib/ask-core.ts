@@ -78,7 +78,7 @@ export async function askCore(question: string, data: AskData, rawCall: AskCall,
   // 앞 대화(최근 2개): "유투브에서봐?"처럼 이어지는 질문을 이해하게
   const history = (opts.history ?? []).slice(-2).map((t) => ({ q: t.q.slice(0, 200), a: t.a.replace(/\[[EDL]\d+\]/g, '').slice(0, 500) }));
   const historyText = history.length ? `이전 대화:\n${history.map((t) => `Q: ${t.q}\nA: ${t.a}`).join('\n')}\n\n` : '';
-  const model = opts.model ?? 'gpt-5-mini';
+  const model = opts.model ?? 'gpt-5.4-mini';
   const guard = GUARDS.find((g) => g.re.test(question));
   if (guard) return { answer: guard.answer, query: { from: null, to: null, programs: [], members: [], keywords: [] }, sources: [], unverified: [], stats: { events: 0, docs: 0, chunks: 0, costUsd: 0, model: 'rule' } };
   const { events, programs, synonyms: SYNONYMS } = data;

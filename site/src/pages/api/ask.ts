@@ -57,7 +57,7 @@ const ai = (env: Env): AskCall => async (o) => {
       ? (env.GROQ_RERANK_MODEL ?? 'openai/gpt-oss-120b')
       : undefined;
   // 질문 해석·리랭킹만 Groq 무료 모델, 답변(gpt-로 시작하는 모델)은 OpenAI로 바로 (평가: Groq 답변 25/39 → OpenAI 31/39)
-  const r = await callAi(primaryModel ? env : { ...env, GROQ_API_KEY: undefined, GEMINI_API_KEY: undefined, WORKERS_AI: 'off' }, { instructions: o.instructions, input: o.input, schema: o.schema, effort: o.effort, maxOutputTokens: 6000, primaryModel, fallbackModel: o.model.startsWith('gpt-') ? o.model : (env.OPENAI_FALLBACK_MODEL ?? 'gpt-5-mini') });
+  const r = await callAi(primaryModel ? env : { ...env, GROQ_API_KEY: undefined, GEMINI_API_KEY: undefined, WORKERS_AI: 'off' }, { instructions: o.instructions, input: o.input, schema: o.schema, effort: o.effort, maxOutputTokens: 6000, primaryModel, fallbackModel: o.model.startsWith('gpt-') ? o.model : (env.OPENAI_FALLBACK_MODEL ?? 'gpt-5.4-mini') });
   return { value: r.value, usage: { costUsd: r.usage.costUsd } };
 };
 
@@ -133,7 +133,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let costUsd = 0;
   try {
     // 하이브리드: 낱말 검색 + 의미 검색(R2 벡터, lib/ask-vector.ts). 벡터가 없거나 실패하면 낱말 검색만
-    const r = await askCore(question, index, ai(env), { model: env.ASK_MODEL ?? 'gpt-5-mini', history, vector: r2Vector(env), onCost: (usd) => { costUsd += usd; } });
+    const r = await askCore(question, index, ai(env), { model: env.ASK_MODEL ?? 'gpt-5.4-mini', history, vector: r2Vector(env), onCost: (usd) => { costUsd += usd; } });
     const result: Result = { answer: r.answer, sources: r.sources, unverified: r.unverified, dataAt: index.generatedAt ?? null, events: r.events ?? [], notFound: Boolean(r.notFound), at };
     await Promise.all([
       finishAsk(env, id, costUsd, isPublic ? logData(question, result, costUsd) : null),

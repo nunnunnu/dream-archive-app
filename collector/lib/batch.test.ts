@@ -52,7 +52,7 @@ test('배치: 대기열을 묶음 하나로 보내고, 결과가 오면 저장�
     assert.match((await submitBatch(repo, budget, now))[0], /기사 2개/);
     const lines = uploaded.split('\n').map((l) => JSON.parse(l));
     assert.deepEqual(lines.map((l) => [l.custom_id, l.url]), [['article:g2', '/v1/responses'], ['article:g1', '/v1/responses']]);
-    assert.equal(lines[0].body.model, 'gpt-5-mini');
+    assert.equal(lines[0].body.model, 'gpt-5.4-mini');
     assert.deepEqual((state.get(BATCH_JOBS) as BatchJob[]).map((j) => j.id), ['batch1']);
 
     const log = await collectBatches(repo, budget, now);
@@ -149,7 +149,7 @@ test('배치: 일주일 넘은 소식 제보 판정도 같은 묶음으로 보�
     assert.match((await submitBatch(repo, budget, now))[0], /소식 제보 판정 2개/);
     const lines = uploaded.split('\n').map((l) => JSON.parse(l));
     assert.deepEqual(lines.map((l) => l.custom_id).sort(), ['report:named', 'report:old']);
-    assert.equal(lines[0].body.model, 'gpt-5-nano');
+    assert.equal(lines[0].body.model, 'gpt-5.4-nano');
     let rs = state.get('reports') as Record<string, Report>;
     assert.equal(rs.old.batchJob, 'bj');
     assert.equal(rs.fresh.batchJob, undefined);
@@ -182,7 +182,7 @@ test('배치: 기사와 제보 판정은 모델이 달라서 묶음을 따로 �
     const log = await submitBatch(repo, budget, now);
     assert.equal(log.length, 2);
     const models = files.map((f) => [...new Set(f.split('\n').map((l) => JSON.parse(l).body.model))]);
-    assert.deepEqual(models, [['gpt-5-mini'], ['gpt-5-nano']]);
+    assert.deepEqual(models, [['gpt-5.4-mini'], ['gpt-5.4-nano']]);
     assert.equal((state.get(BATCH_STATE) as Record<string, BatchArticle>).g1.jobId, 'b1');
     assert.equal((state.get('reports') as Record<string, Report>).r1.batchJob, 'b2');
     assert.deepEqual((state.get(BATCH_JOBS) as BatchJob[]).map((j) => j.id), ['b1', 'b2']);

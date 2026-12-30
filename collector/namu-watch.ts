@@ -77,7 +77,7 @@ for (const p of cfg.pages) {
   if (process.env.NAMU_DEBUG) console.log(`--- ${p.title} 바뀐 부분\n${diff}\n---`);
   if (!hasLlmKey() || !budget.canSpend()) { console.log(`나무위키 ${p.title}: 바뀐 줄 ${idx.length}개, AI를 못 써서 다음 검토로`); continue; }
   const r = await callModel({
-    model: 'gpt-5-mini', effort: 'medium', // 주 1회·바뀐 부분만이라 몇 원: 무료 작은 모델은 같은 입력에도 뽑는 결과가 들쭉날쭉해서
+    model: 'gpt-5.4-mini', effort: 'medium', // 주 1회·바뀐 부분만이라 몇 원: 무료 작은 모델은 같은 입력에도 뽑는 결과가 들쭉날쭉해서
     instructions: [
       `${GROUP.name}${p.member ? ` 멤버 ${p.member}` : ''} 위키 문서에서 새로 추가·수정된 부분이다. 여기서 활동(음반·곡·OST·콘서트·팬미팅·드라마·영화·고정 예능·라디오·자체 콘텐츠·페스티벌 출연)을 뽑는다.`,
       `- ${GROUP.name} 단체 또는 ${p.member ? `${p.member} 개인(솔로·개인 출연)` : '유닛'} 활동만. "## 목차"가 다른 그룹·유닛(NCT 127, NCT U, WayV, SuperM 등)이면 뺀다.`,

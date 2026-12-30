@@ -90,7 +90,7 @@ jobs:
           GROQ_SMALL_MODEL: openai/gpt-oss-20b
           GROQ_RERANK_MODEL: openai/gpt-oss-120b
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_FALLBACK_MODEL: gpt-5-mini
+          OPENAI_FALLBACK_MODEL: gpt-5.4-mini
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

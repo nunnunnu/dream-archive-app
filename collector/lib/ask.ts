@@ -80,7 +80,7 @@ let cached: AskData | null = null;
 export async function askQuestion(question: string, opts: { repo: JsonRepo; budget?: Budget; today?: string; model?: string; log?: (s: string) => void; history?: { q: string; a: string }[]; retrieval?: 'keyword' | 'hybrid' }): Promise<AskResult> {
   cached ??= await loadAskData(opts.repo);
   return askCore(question, cached, (o) => callModel(o), {
-    today: opts.today, model: opts.model ?? process.env.ASK_MODEL ?? 'gpt-5-mini', log: opts.log, history: opts.history,
+    today: opts.today, model: opts.model ?? process.env.ASK_MODEL ?? 'gpt-5.4-mini', log: opts.log, history: opts.history,
     vector: opts.retrieval === 'keyword' ? undefined : supabaseVector(process.env), onCost: (usd) => opts.budget?.record(usd),
   });
 }

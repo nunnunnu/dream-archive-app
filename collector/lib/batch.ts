@@ -168,7 +168,7 @@ export async function submitBatch(repo: Repo, budget: Budget, now: Date): Promis
   const waiting = Object.entries(queue).filter(([, x]) => !x.jobId).sort(([, a], [, b]) => b.writtenAt.localeCompare(a.writtenAt));
   const judge = Object.values(reports).filter((r) => !r.batchJob && batchJudgeable(r, now)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!waiting.length && !judge.length) return ['배치: 보낼 것 없음'];
-  // 기사 한 건 약 0.1센트(gpt-5-mini 배치 값, 본문 6천 자 기준 넉넉히), 판정 한 건 약 0.02센트(nano) → 남은 월 상한의 절반까지만
+  // 기사 한 건 약 0.1센트(gpt-5.4-mini 배치 값, 본문 6천 자 기준 넉넉히), 판정 한 건 약 0.02센트(nano) → 남은 월 상한의 절반까지만
   const perArticle = Number(process.env.BATCH_EST_USD ?? 0.001), perJudge = 0.0002;
   let room = Math.max(0, (budget.monthlyLimitUsd - budget.monthCostUsd) * 0.5);
   const pickJudge = judge.slice(0, Math.floor(room / perJudge));

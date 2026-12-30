@@ -15,7 +15,7 @@ import { MEMBERS, mentionedMembers } from './members.ts';
 import type { EventKind } from './scheduleParser.ts';
 import { kstDate, toKstParts } from './time.ts';
 
-/** 쓸 모델. 비교에서 가장 정확했던 gpt-5-mini가 기본. LLM_MODEL 환경변수로 바꾼다. */
+/** 쓸 모델. 비교에서 가장 정확했던 gpt-5.4-mini가 기본. LLM_MODEL 환경변수로 바꾼다. */
 export const LLM_MODEL = process.env.LLM_MODEL ?? primaryModel(process.env);
 /** 추론 정도. LLM_EFFORT 환경변수로 바꾼다 (low / medium …) */
 export const LLM_EFFORT = (process.env.LLM_EFFORT ?? 'medium') as 'low' | 'medium' | 'high';
@@ -177,7 +177,7 @@ export interface LlmResult<T> {
 }
 
 async function callJson<T>(instructions: string, input: string, schemaName: string, schema: object, fallbackModel?: string): Promise<LlmResult<T>> {
-  const res = await callAi(process.env, { instructions, input, schema: { name: schemaName, schema }, effort: LLM_EFFORT, maxOutputTokens: 16000, fallbackModel: fallbackModel ?? process.env.LLM_FALLBACK_MODEL ?? 'gpt-5-mini' });
+  const res = await callAi(process.env, { instructions, input, schema: { name: schemaName, schema }, effort: LLM_EFFORT, maxOutputTokens: 16000, fallbackModel: fallbackModel ?? process.env.LLM_FALLBACK_MODEL ?? 'gpt-5.4-mini' });
   return { value: JSON.parse(res.value) as T, usage: res.usage };
 }
 
@@ -265,7 +265,7 @@ export async function extractVideoEvents(v: { title: string; description?: strin
  */
 export async function transcribeImages(tiles: string[], noticeTitle: string): Promise<LlmResult<string>> {
   const input = `위버스 공지 "${noticeTitle}"의 본문 이미지를 위에서부터 순서대로 자른 조각 ${tiles.length}장이다.\n이미지 속 글을 빠짐없이 그대로 옮겨 적어라. 요약·설명·번역하지 말 것.\n조각 경계에서 같은 줄이 두 번 보이면 한 번만 적는다. 표는 한 줄에 "항목: 내용"으로 적는다.\n날짜·시간·장소·대상 같은 숫자와 이름은 보이는 그대로 적는다. 글이 없는 사진이면 "(글 없음)"이라고만 적는다.`;
-  const res = await callAi(process.env, { instructions: '이미지의 글을 정확히 전사한다.', input, images: tiles.map((b) => `data:image/jpeg;base64,${b}`), effort: 'low', maxOutputTokens: 12000, fallbackModel: process.env.LLM_FALLBACK_MODEL ?? 'gpt-5-mini' });
+  const res = await callAi(process.env, { instructions: '이미지의 글을 정확히 전사한다.', input, images: tiles.map((b) => `data:image/jpeg;base64,${b}`), effort: 'low', maxOutputTokens: 12000, fallbackModel: process.env.LLM_FALLBACK_MODEL ?? 'gpt-5.4-mini' });
   return { value: res.value.trim(), usage: res.usage };
 }
 
@@ -374,6 +374,6 @@ export async function callModel(opts: { model?: string; effort?: 'minimal' | 'lo
       : undefined;
   // Groq 모델로 바꿔 부르는 단계(질문 해석·리랭킹·요약)만 Groq, gpt- 모델을 직접 고른 호출(물어보기 답변)은 OpenAI로 바로
   const env = primaryModel || !opts.model?.startsWith('gpt-') ? process.env : { ...process.env, GROQ_API_KEY: undefined, GEMINI_API_KEY: undefined, WORKERS_AI: 'off' };
-  const res = await callAi(env, { instructions: dropLone(opts.instructions), input: dropLone(opts.input), schema: opts.schema, effort: opts.effort, maxOutputTokens: 8000, primaryModel, fallbackModel: opts.model?.startsWith('gpt-') ? opts.model : (process.env.LLM_FALLBACK_MODEL ?? 'gpt-5-mini') });
+  const res = await callAi(env, { instructions: dropLone(opts.instructions), input: dropLone(opts.input), schema: opts.schema, effort: opts.effort, maxOutputTokens: 8000, primaryModel, fallbackModel: opts.model?.startsWith('gpt-') ? opts.model : (process.env.LLM_FALLBACK_MODEL ?? 'gpt-5.4-mini') });
   return { value: res.value, usage: res.usage };
 }

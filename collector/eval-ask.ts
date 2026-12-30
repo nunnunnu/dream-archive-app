@@ -79,5 +79,5 @@ console.log(`검색 정확도(정답 출처 포함): 후보 ${withCite.filter((r
 console.log(`출처 단 답 ${cited}/${n} · 확인 안 된 날짜·시간이 나온 답 ${unverified}/${n} · 비용 약 ${Math.round(cost * 1400)}원`);
 mkdirSync(join(ROOT, 'eval', 'results'), { recursive: true });
 const file = join(ROOT, 'eval', 'results', `${label}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.json`);
-writeFileSync(file, JSON.stringify({ label, retrieval, today: set.today, model: model ?? process.env.ASK_MODEL ?? 'gpt-5-mini', pass, n, cited, unverified, costUsd: cost, rows }, null, 1));
+writeFileSync(file, JSON.stringify({ label, retrieval, today: set.today, model: model ?? process.env.ASK_MODEL ?? 'gpt-5.4-mini', pass, n, cited, unverified, costUsd: cost, rows }, null, 1));
 console.log(`결과: ${file.replace(`${ROOT}/`, '')}`);

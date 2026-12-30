@@ -35,11 +35,17 @@ export interface AiResult {
 }
 
 const GROQ_MODEL = 'qwen/qwen3.8-27b';
-const OPENAI_MODEL = 'gpt-5-mini';
+const OPENAI_MODEL = 'gpt-5.4-mini';
+/**
+ * OpenAI가 없앤 모델 → 대신 쓸 모델 (2026-12 gpt-5-mini·gpt-5-nano 지원 종료, 부르면 model_not_found).
+ * 코드의 'gpt-5-nano'는 "Groq 작은 모델로 먼저" 표시로도 쓰여서(llm.ts callModel, api/ask.ts) 이름은 두고 OpenAI로 보낼 때만 바꾼다.
+ * env(OPENAI_FALLBACK_MODEL 등)에 옛 이름이 남아 있어도 여기서 바뀐다
+ */
+const RETIRED: Record<string, string> = { 'gpt-5-mini': 'gpt-5.4-mini', 'gpt-5-nano': 'gpt-5.4-nano' };
+export const openaiModel = (model: string) => RETIRED[model] ?? model;
 const PRICES: Record<string, { input: number; output: number }> = {
-  'gpt-5-nano': { input: 0.05, output: 0.4 },
   'gpt-5.4-nano': { input: 0.2, output: 1.25 },
-  'gpt-5-mini': { input: 0.25, output: 2.0 },
+  'gpt-5.4-mini': { input: 0.75, output: 4.5 },
 };
 
 /** 이 실행(프로세스)에서 AI를 부른 횟수. 실패도 센다 (Budget 실행당 상한이 실패한 호출 때문에 끝없이 돌지 않게) */
@@ -97,7 +103,7 @@ const maxPrice = () => Object.values(PRICES).reduce((a, p) => ({ input: Math.max
 /** 달러 비용. batch: OpenAI Batch API는 절반 값 */
 export const usageCost = (model: string, input: number, output: number, cached = 0, batch = false) => {
   // 가격표에 없는 모델(env로 바꾼 예비 모델 등)을 0원으로 세면 월 상한이 꺼진다 → 가격표에서 가장 비싼 값으로 넉넉히 센다
-  const p = PRICES[model] ?? (/^(gpt-|o\d)/.test(model) ? maxPrice() : { input: 0, output: 0 });
+  const p = PRICES[openaiModel(model)] ?? (/^(gpt-|o\d)/.test(model) ? maxPrice() : { input: 0, output: 0 });
   return ((input - cached) * p.input + cached * p.input * 0.1 + output * p.output) / 1_000_000 * (batch ? 0.5 : 1);
 };
 
@@ -212,7 +218,7 @@ export function openaiBody(model: string, req: AiRequest) {
     ? [{ type: 'input_text', text: clean(req.input) }, ...req.images.map((image_url) => ({ type: 'input_image', image_url, detail: 'high' }))]
     : clean(req.input);
   return {
-    model, reasoning: { effort: req.effort ?? 'low' }, max_output_tokens: req.maxOutputTokens ?? 8000,
+    model: openaiModel(model), reasoning: { effort: req.effort ?? 'low' }, max_output_tokens: req.maxOutputTokens ?? 8000,
     input: [{ role: 'system', content: clean(req.instructions) }, { role: 'user', content: userContent }],
     ...(req.schema ? { text: { format: { type: 'json_schema', name: req.schema.name, schema: req.schema.schema, strict: true } } } : {}),
   };
@@ -229,7 +235,7 @@ export function readOpenAiResponse(model: string, body: OpenAiResponseBody, req:
 }
 
 async function openai(env: AiEnv, req: AiRequest): Promise<AiResult> {
-  const model = req.fallbackModel ?? env.OPENAI_FALLBACK_MODEL ?? OPENAI_MODEL;
+  const model = openaiModel(req.fallbackModel ?? env.OPENAI_FALLBACK_MODEL ?? OPENAI_MODEL);
   if (openaiQuotaOut()) throw new AiHttpError('openai', 429, 'OpenAI 잔액 없음 (충전 전까지 부르지 않음)');
   const res = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST', signal: AbortSignal.timeout(180_000),

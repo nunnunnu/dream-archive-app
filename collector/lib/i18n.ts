@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openaiBody, readOpenAiResponse } from './ai-provider.ts';
-import { BATCH_MODEL } from './batchConfig.ts';
+import { I18N_MODEL } from './batchConfig.ts';
 import type { Budget } from './budget.ts';
 import { r2Delete, r2GetText, r2Put } from './r2.ts';
 import type { Repo } from './repo.ts';
@@ -145,7 +145,7 @@ export async function translateBatches(repo: Repo, budget: Budget, now: Date): P
         if (!p) continue;
         try {
           if (row.response?.status_code !== 200) throw new Error(String(row.response?.status_code));
-          const r = readOpenAiResponse(BATCH_MODEL, row.response.body as never, { schema: SCHEMA }, true);
+          const r = readOpenAiResponse(I18N_MODEL, row.response.body as never, { schema: SCHEMA }, true);
           budget.record(r.usage.costUsd);
           for (const it of (JSON.parse(r.value) as { items: { i: number; text: string }[] }).items) {
             const src = p.items[it.i];
@@ -183,7 +183,7 @@ export async function translateBatches(repo: Repo, budget: Budget, now: Date): P
     for (let i = 0; i < items.length; i += PER_REQUEST) {
       const id = `tr:${lang}:${i / PER_REQUEST}`;
       pending[id] = { lang, items: items.slice(i, i + PER_REQUEST) };
-      lines.push(JSON.stringify({ custom_id: id, method: 'POST', url: '/v1/responses', body: openaiBody(BATCH_MODEL, translationRequest(lang, pending[id].items)) }));
+      lines.push(JSON.stringify({ custom_id: id, method: 'POST', url: '/v1/responses', body: openaiBody(I18N_MODEL, translationRequest(lang, pending[id].items)) }));
     }
   }
   const form = new FormData();
@@ -196,5 +196,5 @@ export async function translateBatches(repo: Repo, budget: Budget, now: Date): P
     body: JSON.stringify({ input_file_id: file.id, endpoint: '/v1/responses', completion_window: '24h', metadata: { kind: 'translate' } }),
   }), '번역 배치 만들기')).json() as { id: string };
   await repo.putState(JOBS, [{ id: batch.id, file: file.id, createdAt: now.toISOString(), count: lines.length }]);
-  return [...log, `번역 배치 보냄 ${batch.id}: 글 ${pick.length}개 · 요청 ${lines.length}개 (${BATCH_MODEL}, 남은 대기 ${todo.length - pick.length}개)`];
+  return [...log, `번역 배치 보냄 ${batch.id}: 글 ${pick.length}개 · 요청 ${lines.length}개 (${I18N_MODEL}, 남은 대기 ${todo.length - pick.length}개)`];
 }
