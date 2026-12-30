@@ -29,6 +29,15 @@ export interface Tracked {
 
 const STATE_KEY = 'tracked';
 const core = (t: string) => stripBroadcaster(t).split(/\s*[:：]\s*/)[0].trim();
+// 추적 목록끼리 맞출 때만: 괄호 속 방송사("IDOL'S TABLE (Mnet Plus)")도 떼야 직접 등록("Mnet Plus IDOL’S TABLE")과 같은 프로그램으로 본다
+// (showKey 는 합치기의 일정 묶음 ID 에도 쓰여서 바꾸지 않는다)
+const sameShow = (a: string, b: string) => showKey(a) === showKey(b) || showKey(a.replace(/\([^)]*\)/g, ' ')) === showKey(b.replace(/\([^)]*\)/g, ' '));
+/** 마지막 회: 회차 이름이 "마지막 회·최종회"이거나, 그 날 나온 출처 제목이 최종회·종영을 말한다 ("‘IDOL’S TABLE’ 오늘 최종회 공개") */
+const LAST_RE = /마지막\s*회|최종\s*회|최종화|막방|종영/;
+const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600 * 1000).toISOString().slice(0, 10);
+export const isLastEpisode = (e: Pick<PublicEvent, 'date' | 'step' | 'sources'>) =>
+  /마지막\s*회|최종\s*회|최종화/.test(e.step) ||
+  (e.sources ?? []).some((s) => LAST_RE.test(s.title ?? '') && !!s.publishedAt && kstDay(s.publishedAt) === e.date);
 export const showKey = (t: string) => core(t).replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
 
 export const loadTracked = (repo: Repo) => repo.getState<Tracked[]>(STATE_KEY, []);
@@ -57,13 +66,13 @@ export async function syncTracked(repo: Repo, events: PublicEvent[], today: stri
   for (const [seriesId, eps] of bySeries) {
     const first = eps.reduce((a, b) => (a.date < b.date ? a : b));
     const weekdays = [...new Set(eps.map((e) => '일월화수목금토'[new Date(`${e.date}T00:00:00Z`).getUTCDay()]))];
-    const existing = list.find((t) => t.id === seriesId || showKey(t.title) === showKey(first.title));
+    const existing = list.find((t) => t.id === seriesId || sameShow(t.title, first.title));
     const t: Tracked = existing ?? {
       id: seriesId, title: first.title, members: first.members, weekdays, time: first.time, startDate: first.date,
       episodes: null, endDate: null, status: 'active', origin: 'auto', sources: first.sources.slice(0, 3), addedAt: now.toISOString(),
     };
     if (t.origin === 'auto') Object.assign(t, { title: first.title, members: first.members, weekdays, time: first.time ?? t.time, startDate: first.date });
-    const last = eps.find((e) => /마지막 회/.test(e.step));
+    const last = eps.filter(isLastEpisode).sort((a, b) => a.date.localeCompare(b.date))[0];
     if (last) t.endDate = last.date;
     // 한 번 빠져 ended 가 된 자동 등록이 다시 나오면 되살린다 (아니면 결방·종영 기사 검색이 영영 멈춘다)
     if (t.origin === 'auto' && t.status === 'ended' && (!t.endDate || t.endDate >= today)) t.status = 'active';
@@ -76,8 +85,8 @@ export async function syncTracked(repo: Repo, events: PublicEvent[], today: stri
     if (t.origin === 'auto' && !seen.has(t) && !t.endDate && !t.episodes) t.status = 'ended';
   }
   // 직접 등록한 것과 같은 프로그램의 자동 등록은 지운다 (직접 등록이 기준)
-  const manual = new Set(list.filter((t) => t.origin === 'manual').map((t) => showKey(t.title)));
-  const kept = list.filter((t) => t.origin === 'manual' || !manual.has(showKey(t.title)));
+  const manual = list.filter((t) => t.origin === 'manual');
+  const kept = list.filter((t) => t.origin === 'manual' || !manual.some((m) => sameShow(m.title, t.title)));
   await repo.putState(STATE_KEY, kept);
   return kept;
 }

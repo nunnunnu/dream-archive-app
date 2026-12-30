@@ -27,3 +27,19 @@ test('마지막 회가 지났으면 다시 나와도 끝남', async () => {
   const list = await syncTracked(repo, [ep('2026-11-23'), ep('2026-11-24', '마지막 회')], '2026-12-01', new Date('2026-12-01T00:00:00Z'));
   assert.equal(list[0].status, 'ended');
 });
+
+test('그 날 나온 출처가 "오늘 최종회"면 마지막 회로 보고, 직접 등록한 같은 프로그램도 멈춘다', async () => {
+  const repo = memRepo();
+  const manual: Tracked = { id: 'manual-1', title: 'Mnet Plus IDOL’S TABLE', members: ['재민'], weekdays: ['화'], time: '20:00', startDate: '2026-10-06', episodes: null, endDate: null, status: 'active', origin: 'manual', sources: [], addedAt: '2026-11-16T00:00:00Z' };
+  await repo.putState('tracked', [manual]);
+  const show = (date: string, step: string, srcTitle?: string, at?: string) => ({ ...ep(date, step), title: "IDOL'S TABLE (Mnet Plus)", seriesId: 's2',
+    sources: srcTitle ? [{ type: 'news', id: 'n', url: '', title: srcTitle, publishedAt: at }] : [] } as unknown as PublicEvent);
+  const list = await syncTracked(repo, [
+    show('2026-12-15', '11회', '‘IDOL’S TABLE’ 다음 주 최종회', '2026-12-10T01:00:00Z'),
+    show('2026-12-22', '12회', '‘IDOL’S TABLE’ 오늘 최종회 공개', '2026-12-21T23:30:00Z'),
+    show('2026-12-29', '13회'),
+  ], '2026-12-30', new Date('2026-12-30T00:00:00Z'));
+  const m = list.find((t) => t.id === 'manual-1')!;
+  assert.equal(m.endDate, '2026-12-22');
+  assert.equal(m.status, 'ended');
+});
